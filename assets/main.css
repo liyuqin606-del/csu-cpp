@@ -207,3 +207,11 @@ nav button[data-act="special"]{gap:0}
 @media(max-width:380px){nav{gap:9px}nav button{font-size:13px}.tools{gap:2px}}
 @media(max-width:340px){nav{gap:7px}.brand strong{font-size:14px}.brand b{font-size:16px}.hero.special .kicker{font-size:12px}.num{gap:3px}}
 @media(max-width:365px){.hero:before{right:-4%}}
+.filters .scopeToggle{position:relative;min-height:30px;margin:-4px 0;white-space:nowrap;gap:6px}
+.scopeToggle:before{content:"";box-sizing:border-box;width:14px;height:14px;border:1px solid currentColor;border-radius:2px}
+.scopeToggle[aria-checked=true]{color:var(--red);font-weight:600}
+.scopeToggle[aria-checked=true]:before{background:var(--red);border-color:var(--red)}
+.scopeToggle[aria-checked=true]:after{content:"";position:absolute;left:5px;top:calc(50% - 5px);width:4px;height:8px;border:solid var(--paper);border-width:0 1.7px 1.7px 0;transform:rotate(45deg)}
+@media(max-width:620px){.special .filters{gap:8px}.special .scopeToggle{gap:4px}}
+@media(max-width:385px){.special .filters{gap:6px}.special .filters button{font-size:12px}}
+@media(max-width:350px){.special .filters{gap:5px}.special .scopeToggle{gap:3px}}
