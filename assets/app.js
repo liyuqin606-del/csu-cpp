@@ -43,7 +43,7 @@ const chapterName=c=>c===SPECIAL?specialTitle:({'-1':'全部章节','-2':'新题
 const examName=q=>q.exam?cov[q.exam-1].topic+' '+num(cov[q.exam-1].no):''
 function migrateOld(o){
  if(!o||o.union||o.version!==1||!Array.isArray(o.star)||!o.marks)return o;
- const n=base();n.size=o.size;n.c=0;
+ const n=base();n.wrongStars=0;n.size=o.size;n.c=0;
  for(let [i,[id,perm]] of Object.entries(migrate)){
   if(o.star.includes(+i)&&!n.star.includes(id))n.star.push(id);
   const q=bank.get(id),m=o.marks[i],prev=n.marks[id];
@@ -115,7 +115,7 @@ function coverage(){
 
 const allowedTypes=['',...Object.keys(types)];
 const typeChoices=c=>c===SPECIAL?['',...specialTypes]:allowedTypes;
-const base=()=>({version:1,union:1,newOnly:false,marks:{},star:[],c:0,t:'',order:0,at:{},size:1,session:null,draft:{}});
+const base=()=>({version:1,union:1,wrongStars:1,newOnly:false,marks:{},star:[],c:0,t:'',order:0,at:{},size:1,session:null,draft:{}});
 let state=base(),mode=0,ids=[],index=0,page=0,retry=false,feedback=null,ended=false,toastTimer,restore=null,freshIds=new Set();
 // Each book keeps its own position and filters. Marks, drafts and stars share the same question IDs.
 function readView(obj){
@@ -172,6 +172,7 @@ function sane(obj){
    if(![true,false].includes(m.ok)||!Array.isArray(m.v)||m.v.some(x=>typeof x!=='string')||!Number.isSafeInteger(m.w)||m.w<0||!Number.isSafeInteger(m.n)||m.n<1)throw Error();
    out.marks[id]={ok:m.ok,v:m.v,w:m.w,n:m.n,pending:!!m.pending,wrong:Array.isArray(m.wrong)?m.wrong.map(String):[],self:!!m.self,carried:!!m.carried};
   }
+  if(!obj.wrongStars&&m?.pending&&!out.star.includes(id))out.star.push(id);
   if(Array.isArray(obj.draft?.[id]))out.draft[id]=obj.draft[id].map(String);
  }
  Object.assign(out,readView(obj));
@@ -314,7 +315,7 @@ function answer(q,res){
   if(res.ok&&rec(q.id)?.wrong?.some(Boolean)){
    a+='<details class="oldAnswer"><summary>上次错答</summary><div class="answerText">'+esc(rec(q.id).wrong.join('　'))+'</div></details>';
   }
-  if(!res.ok&&rec(q.id)?.pending)a+='<span class="muted">已记入错题本</span>　';
+  if(!res.ok&&rec(q.id)?.pending)a+='<span class="muted">已记入错题本'+(star(q.id)?'，已收藏':'')+'</span>　';
   if(!rec(q.id)?.pending&&rec(q.id)?.w>0)a+='<span class="muted">已掌握，保留在历史错题中</span>　';
   if(!objective||q.c<10||res.carried)a+=btn('override',res.ok?'改判为错':'改判为对','action');
  }else{
@@ -343,7 +344,7 @@ function render(){
 function empty(){
  const misses=ids.filter(id=>!rec(id)||freshIds.has(id)),correct=ids.filter(id=>rec(id)?.ok&&!freshIds.has(id)),bad=ids.filter(id=>rec(id)&&!rec(id).ok&&!freshIds.has(id));
  const title=ended?'本组练习结束':mode===1?'暂无待复习的错题':mode===2?'还没有收藏题目':'本组暂无题目';
- let info=ended?'答对 '+correct.length+' 题，答错 '+bad.length+' 题，未答 '+misses.length+' 题。':mode===1?'答错的题会自动收录在这里。复习答对后，可以在历史错题中找到它。':mode===2?'点击题目右上角的书签，就能在这里集中复习。':'试试其他题型或练习顺序。';
+ let info=ended?'答对 '+correct.length+' 题，答错 '+bad.length+' 题，未答 '+misses.length+' 题。':mode===1?'答错的题会自动收录在这里。复习答对后，可以在历史错题中找到它。':mode===2?'答错时会自动收藏，也可以点击题目右上角的书签手动收藏。':'试试其他题型或练习顺序。';
  let a=ended&&misses.length?btn('jump:'+ids.indexOf(misses[0]),'回到未答题','btn'):'';
  if(ended&&bad.length)a+=btn('wrongset','重练本组错题','btn');
  if(ended)a+=btn('restart','再练一次','btn');
@@ -354,8 +355,10 @@ function empty(){
  $('body').innerHTML='<section class="empty"><h2>'+title+'</h2><p>'+info+'</p>'+a+'</section>';
 }
 function values(){return Array.from(document.querySelectorAll('.codeinput'),node=>node.value)}
+function starMistake(id){if(!star(id))state.star.push(id)}
 function commit(ok,v,self=false,old=rec(ids[index])){
  const id=ids[index],q=curr();
+ if(!ok)starMistake(id);
  state.marks[id]={v,ok,n:(old?.n||0)+1,w:(old?.w||0)+(ok?0:1),pending:!ok,wrong:ok?(old?.wrong||[]):v,self};
  delete state.draft[id];freshIds.delete(id);feedback={...rec(id),previous:old||null};retry=false;save();render();reveal()
 }
@@ -371,6 +374,7 @@ function override(){
  if(!r||r.peek)return;
  if(feedback&&'previous' in feedback){commit(!r.ok,r.v,true,feedback.previous);return}
  const m=rec(id);m.ok=!m.ok;m.pending=!m.ok;m.self=true;
+ if(!m.ok)starMistake(id);
  m.w=Math.max(0,m.w+(m.ok?-1:1));if(!m.ok)m.wrong=[...m.v];else if(m.w===0)m.wrong=[];
  feedback=null;save();render()
 }
@@ -429,7 +433,7 @@ function searchBox(history=false){
  $('query').oninput=find;find();$('query').focus()
 }
 function settings(){
- open('设置与备份','<h3>题目字号</h3><div class="row">'+[.9,1,1.14,1.28].map((s,i)=>btn('size:'+s,['稍小','标准','大号','特大'][i],'btn'+(state.size===s?' chosen':''))).join('')+'</div><h3>学习记录</h3><p>全书已答 '+Object.keys(state.marks).length+' / '+qs.length+' 题，已收藏 '+state.star.length+' 题。进度、错题和收藏只保存在当前浏览器中。换设备或从离线版迁移时，请先在原版本导出记录，再在这里恢复备份。</p><div class="row">'+btn('export','导出记录','btn')+btn('import','恢复备份','btn')+'</div><h3>练习方式</h3><p>选择题和判断题点击即判。填空、程序阅读按文本比对，等价写法可自行改判。编程练习对照参考实现自评，不执行代码。查看答案不会算作答错。</p><p>按 A–D 或 1–4 选择，方向键切题，Enter 查看答案或进入下一题。多行作答时按 ⌘ / Ctrl + Enter 提交。</p><h3>合并与来源</h3><p>新库优先。主库来自《题库记录.json》，1,354 条合并为 1,306 道，分 10 章。旧网站仅在后面补入 763 道，共 2,069 道。相同题目按新库选项顺序和参考答案判分。题号旁的 ＋ 可查看合并前编号，搜索支持原编号。</p><p>兼容原网站和合并版导出的练习备份。恢复时会替换当前浏览器内的练习记录。主库的部分答案与原网站存在差异，题后有说明，也可以手动改判。程序题通过对照原图或参考实现自评。</p><div class="row">'+btn('corrections','订正与答疑','btn')+btn('coverage','模拟卷对照','btn')+'</div><p class="note">西文优先使用 Palatino，中文使用思源宋体子集，代码使用 Menlo 等等宽字体。</p>')
+ open('设置与备份','<h3>题目字号</h3><div class="row">'+[.9,1,1.14,1.28].map((s,i)=>btn('size:'+s,['稍小','标准','大号','特大'][i],'btn'+(state.size===s?' chosen':''))).join('')+'</div><h3>学习记录</h3><p>全书已答 '+Object.keys(state.marks).length+' / '+qs.length+' 题，已收藏 '+state.star.length+' 题。进度、错题和收藏只保存在当前浏览器中。换设备或从离线版迁移时，请先在原版本导出记录，再在这里恢复备份。</p><div class="row">'+btn('export','导出记录','btn')+btn('import','恢复备份','btn')+'</div><h3>练习方式</h3><p>选择题和判断题点击即判。填空、程序阅读按文本比对，等价写法可自行改判。编程练习对照参考实现自评，不执行代码。查看答案不会算作答错。答错会同时记入错题本和收藏夹。复习答对后仍保留收藏，可点书签取消。</p><p>按 A–D 或 1–4 选择，方向键切题，Enter 查看答案或进入下一题。多行作答时按 ⌘ / Ctrl + Enter 提交。</p><h3>合并与来源</h3><p>新库优先。主库来自《题库记录.json》，1,354 条合并为 1,306 道，分 10 章。旧网站仅在后面补入 763 道，共 2,069 道。相同题目按新库选项顺序和参考答案判分。题号旁的 ＋ 可查看合并前编号，搜索支持原编号。</p><p>兼容原网站和合并版导出的练习备份。恢复时会替换当前浏览器内的练习记录。主库的部分答案与原网站存在差异，题后有说明，也可以手动改判。程序题通过对照原图或参考实现自评。</p><div class="row">'+btn('corrections','订正与答疑','btn')+btn('coverage','模拟卷对照','btn')+'</div><p class="note">西文优先使用 Palatino，中文使用思源宋体子集，代码使用 Menlo 等等宽字体。</p>')
 }
 function exportData(){
  const url=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'})),a=document.createElement('a');
@@ -489,7 +493,7 @@ function act(cmd){
  }
  case 'pending':{
   let m=rec(ids[index]);if(!m)return;
-  m.pending=!m.pending;save();
+  m.pending=!m.pending;if(m.pending)starMistake(ids[index]);save();
   if(mode===1&&!m.pending){ids.splice(index,1);go(Math.max(0,Math.min(index,ids.length-1)),true)}
   else render();break
  }
