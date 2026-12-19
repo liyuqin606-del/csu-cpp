@@ -79,7 +79,7 @@ function sources(){
  open('题号与来源','<h3>'+origin(q)+'　'+esc(q.key)+'</h3><p>'+ch[q.c]+'　·　章内第 '+pos.get(q.id)+' 题</p>'+
  (q.aliases.length?'<p>合并编号　'+esc(q.aliases.join('、'))+'</p>':'')+
  (q.legacy.length?'<p>原网站位置　'+esc(q.legacy.join('、'))+'</p>':'')+
- '<p>'+(q.c>=10?'这道题来自原网站，仅在补充部分出现。':'题干、选项顺序与评分优先采用《题库记录.json》。')+'</p>'+
+ '<p>'+(q.c>=10?'这道题来自原网站，仅在补充部分出现。':'题干和选项以新库为主。订正题会在作答后显示原答案或题面校订说明。')+'</p>'+
  (q.exam?btn('coverage','模拟卷对照 · '+examName(q),'btn'):''));
 }
 function picture(path,alt){
@@ -170,7 +170,7 @@ function sane(obj){
   let id=q.id,m=obj.marks[id];
   if(m){
    if(![true,false].includes(m.ok)||!Array.isArray(m.v)||m.v.some(x=>typeof x!=='string')||!Number.isSafeInteger(m.w)||m.w<0||!Number.isSafeInteger(m.n)||m.n<1)throw Error();
-   out.marks[id]={ok:m.ok,v:m.v,w:m.w,n:m.n,pending:!!m.pending,wrong:Array.isArray(m.wrong)?m.wrong.map(String):[],self:!!m.self,carried:!!m.carried};
+   out.marks[id]={ok:m.ok,v:m.v,w:m.w,n:m.n,pending:!!m.pending,wrong:Array.isArray(m.wrong)?m.wrong.map(String):[],self:!!m.self,carried:!!(m.carried||q.revised&&!m.self&&automatic(q,m.v)!==m.ok)};
   }
   if(!obj.wrongStars&&m?.pending&&!out.star.includes(id))out.star.push(id);
   if(Array.isArray(obj.draft?.[id]))out.draft[id]=obj.draft[id].map(String);
@@ -191,7 +191,7 @@ function save(){
 }
 const rec=id=>state.marks[id],pending=id=>!!rec(id)?.pending,star=id=>state.star.includes(id);
 const curr=()=>bank.get(ids[index]);
-const pool=()=>mode===0?region(state.c).filter(q=>(!state.t||q.t===state.t)&&(state.order!==2||!rec(q.id))&&(state.order!==3||q.old||q.diff)):qs.filter(q=>mode===1?pending(q.id):star(q.id));
+const pool=()=>mode===0?region(state.c).filter(q=>(!state.t||q.t===state.t)&&(state.order!==2||!rec(q.id))&&(state.order!==3||q.old||q.diff||q.edited)):qs.filter(q=>mode===1?pending(q.id):star(q.id));
 function shuffle(arr){for(let i=arr.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}arr.sort((a,b)=>bySource(bank.get(a),bank.get(b)))}
 function start(prefer,restoreSession=false,redo=false){
  syncRoute();
@@ -200,7 +200,7 @@ function start(prefer,restoreSession=false,redo=false){
  freshIds=new Set(mode===1 || !mode&&state.order===1 || redo ?ids:[]);
  if(restoreSession&&!mode&&state.session?.ids.length){
   let s=state.session;
-  const valid=new Set(region(state.c).map(q=>q.id));if(s.ids.every(id=>{let q=bank.get(id);return valid.has(id)&&(!state.t||q.t===state.t)&&(state.order!==3||q.old||q.diff)})){
+  const valid=new Set(region(state.c).map(q=>q.id));if(s.ids.every(id=>{let q=bank.get(id);return valid.has(id)&&(!state.t||q.t===state.t)&&(state.order!==3||q.old||q.diff||q.edited)})){
    ids=s.ids;prefer=ids[s.index];freshIds=new Set(s.fresh||[]);
   }
  }
@@ -300,16 +300,45 @@ function textInput(q,res){
  let vals=res?.v||state.draft[q.id]||[],dis=res?' disabled':'';
  return '<div class="textAnswer">'+(q.t==='填'?q.a.map((a,i)=>'<label><span>'+num(i+1)+'</span><input type="text" class="codeinput" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="第 '+(i+1)+' 空" placeholder="填写答案" value="'+esc(vals[i]||'')+'"'+dis+'></label>').join(''):'<textarea class="codeinput" autocapitalize="off" spellcheck="false" aria-label="作答区" rows="'+(q.t==='编'?10:3)+'" placeholder="'+(q.t==='读'?'写出程序运行结果':'在这里写下你的 C++ 代码，或在本地 IDE 中练习')+'"'+dis+'>'+esc(vals[0]||'')+'</textarea>')+'</div>'
 }
+function explanation(q,res){
+ const [lead,...reasons]=q.why;
+ const judgment=q.t==='判', labels=judgment?['正确','错误']:['A','B','C','D'];
+ const title=({选:'逐项详解',判:'判断依据',读:'运行过程',编:'解题思路',填:'填空详解'})[q.t];
+ const parts=reasons.map((reason,i)=>{
+  const label=labels[i], correct=label===q.a[0], chosen=!res.peek&&res.v[0]===label;
+  const opt=judgment?'':q.o[i].flat().join(' ').trim();
+  const head=(opt&&opt.length<=85&&!opt.includes('\n')?'<span class="optionExcerpt">'+inline(opt,true)+'</span>':'');
+  const flag=[correct?'参考答案':'',chosen?'你的选择':''].filter(Boolean).join(' · ');
+  return '<li class="choiceNote'+(correct?' reference':chosen?' picked':'')+'"><b>'+esc(label)+'</b><div>'+
+   (head||flag?'<div class="noteHead">'+head+(flag?'<small>'+flag+'</small>':'')+'</div>':'')+
+   '<p>'+inline(reason)+'</p></div></li>'
+ }).join('');
+ return '<details open class="explanation'+(judgment?' judgment':'')+'"><summary>'+title+svg('down',16)+'</summary>'+
+  (lead?'<p>'+inline(lead)+'</p>':'')+(parts?'<ol>'+parts+'</ol>':'')+'</details>'
+}
+async function copyProgram(){
+ const q=curr();if(q?.t!=='编'||!currentResult())return;
+ try{await navigator.clipboard.writeText(q.a[0]);toast('已复制参考代码')}
+ catch{
+  const pre=document.querySelector('#answer .snip pre');if(!pre)return;
+  const range=document.createRange();range.selectNodeContents(pre);
+  const sel=getSelection();sel.removeAllRanges();sel.addRange(range);toast('代码已选中，请按 ⌘ / Ctrl + C 复制')
+ }
+}
 function answer(q,res){
  if(!res)return '';
  const peek=res.peek,objective='选判'.includes(q.t);
  let result=peek?'查看答案':res.ok?'回答正确':'回答错误',tone=peek?'':res.ok?'right':'wrong';
  let a='<div id="answer" class="feedback" role="status"><div class="row"><h3 class="'+tone+'">'+(peek?'':svg(res.ok?'ok':'close'))+result+'</h3>'+
- (objective?'<span>'+(q.c<10?'主库答案':'正确答案')+'　<b class="right">'+esc(q.a[0])+'</b></span>':'<span class="muted">'+(q.t==='编'?'参考实现':'参考答案')+'</span>')+'</div>';
- if(!objective)a+=q.ansfig?picture(q.ansfig,'平台参考图'):q.t==='编'?codeblock(q.a[0]):'<div class="answerText">'+q.a.map((s,i)=>(q.a.length>1?num(i+1)+'　':'')+inline(s)).join('\n')+'</div>';
- if(res.carried)a+='<p class="reason">这里保留旧版的历史判定。选项已按主库顺序对应，重新作答时按当前答案判分。</p>';
- if(q.diff)a+='<p class="source accent">两库答案或表述有差异，按新库判分。</p>';
- if(q.e)a+='<p class="reason">'+inline(q.e)+'</p>';
+ (objective?'<span>'+(q.revised?'订正答案':q.c<10?'主库答案':'参考答案')+'　<b class="right">'+esc(q.a[0])+'</b></span>':'<span class="muted">'+(q.t==='编'?'参考实现':'参考答案')+'</span>')+'</div>';
+ if(q.t==='编'){
+  a+=explanation(q,res)+'<div class="row impl"><span>C++17</span>'+btn('copyProgram','复制代码','action')+'</div>'+codeblock(q.a[0]);
+  if(q.ansfig)a+='<details class="original"><summary>对照原题参考图（可能有误）</summary>'+picture(q.ansfig,'原题参考图')+'</details>';
+ }else if(!objective)a+='<div class="answerText">'+q.a.map((s,i)=>(q.a.length>1?num(i+1)+'　':'')+inline(s)).join('\n')+'</div>';
+ if(res.carried)a+='<p class="reason">保留上次作答的历史判定。重新作答时按当前参考答案判分。</p>';
+ if(q.diff&&!q.revised&&!q.edited)a+='<p class="source accent">两库答案或表述有差异，按新库判分。</p>';
+ if(q.e&&q.t!=='编'&&!q.revised)a+='<details class="original"><summary>原题库备注</summary><p class="reason">'+inline(q.e)+'</p></details>';
+ if(q.edited)a+='<div class="source">已校订题面</div>';
  if(q.old)a+='<div class="source"><span class="accent">已订正</span>　原答案　'+esc(q.old)+'</div>';
  if(!peek){
   if(res.ok&&rec(q.id)?.wrong?.some(Boolean)){
@@ -317,11 +346,11 @@ function answer(q,res){
   }
   if(!res.ok&&rec(q.id)?.pending)a+='<span class="muted">已记入错题本'+(star(q.id)?'，已收藏':'')+'</span>　';
   if(!rec(q.id)?.pending&&rec(q.id)?.w>0)a+='<span class="muted">已掌握，保留在历史错题中</span>　';
-  if(!objective||q.c<10||res.carried)a+=btn('override',res.ok?'改判为错':'改判为对','action');
+  if(!objective||q.c<10||res.carried||q.revised)a+=btn('override',res.ok?'改判为错':'改判为对','action');
  }else{
   a+='<div class="judge">'+btn('fail','记入错题本','btn')+(!objective?btn('pass','我答对了','btn right'):'')+'</div>';
  }
- return a+'</div>'
+ return a+'</div>'+(q.t==='编'?'':explanation(q,res))
 }
 function navRow(q,res){
  const text=!('选判'.includes(q.t)),submit=text&&!res&&q.t!=='编';
@@ -386,14 +415,22 @@ function peek(){
  if(currentResult())return;
  feedback={peek:true,v:values()};render();reveal()
 }
-const norm=(s,fill)=>{let x=s.normalize('NFKC').trim().replace(/\r/g,'');return fill?x.replace(/\s+/g,' ').replace(/\s*([,;()\[\]=+*/<>%&|!{}-])\s*/g,'$1').replace(/;$/,''):x.replace(/[ \t]+/g,' ').replace(/ *\n */g,' ')};
+function norm(s,fill){let x=s.normalize('NFKC').trim().replace(/\r/g,'');return fill?x.replace(/\s+/g,' ').replace(/\s*([,;()\[\]=+*/<>%&|!{}-])\s*/g,'$1').replace(/;$/,''):x.replace(/[ \t]+/g,' ').replace(/ *\n */g,' ')};
+function automatic(q,v){
+ if('选判'.includes(q.t))return q.a[0]===v[0];
+ const fill=q.t==='填';
+ return q.a.every((a,i)=>{
+  if(!v[i])return false;
+  const alternatives=fill||q.key==='04-266'?(a==='| 或 按位或'?['|','按位或','或']:a.split(/\s*或\s*/).filter(Boolean)):[a];
+  return alternatives.some(k=>norm(k,fill)===norm(v[i],fill))
+ })
+}
 function submit(){
  const q=curr(),v=values(),fill=q.t==='填';
  if(currentResult()||!v.length)return;
  const missing=v.findIndex(s=>!s.trim());
  if(missing>=0){document.querySelectorAll('.codeinput')[missing].focus();toast('请先填写答案，或直接查看参考答案');return}
- let ok=q.a.every((a,i)=>(fill||q.key==='04-266'?a.split(/\s*或\s*/):[a]).some(k=>norm(k,fill)===norm(v[i],fill)));
- commit(ok,v)
+ commit(automatic(q,v),v)
 }
 function step(n){
  let next=index+n;
@@ -421,7 +458,7 @@ function searchBox(history=false){
    const part=matches.slice(shown,shown+40);
    $('matches').insertAdjacentHTML('beforeend',part.map(q=>{
     const m=rec(q.id),s=q.b.flat().join(' ').replace(/\s+/g,' ').replace(/【image\d+\.png】/g,'').replace(/__([1-9])__/g,'（$1）');
-    let meta=origin(q)+'　'+q.key+'　'+ch[q.c]+'　'+types[q.t]+(q.old?'　已订正':q.diff?'　有答疑':'')+(history?'　错 '+m.w+' 次　'+(m.pending?'待复习':'已掌握'):'');
+    let meta=origin(q)+'　'+q.key+'　'+ch[q.c]+'　'+types[q.t]+(q.old?'　已订正':q.edited?'　已校订':q.diff?'　有答疑':'')+(history?'　错 '+m.w+' 次　'+(m.pending?'待复习':'已掌握'):'');
     return btn('target:'+q.id,'<small>'+meta+'</small><p>'+esc(s.slice(0,100))+(s.length>100?'…':'')+'</p>','item')
    }).join(''));
    shown+=part.length;
@@ -433,7 +470,7 @@ function searchBox(history=false){
  $('query').oninput=find;find();$('query').focus()
 }
 function settings(){
- open('设置与备份','<h3>题目字号</h3><div class="row">'+[.9,1,1.14,1.28].map((s,i)=>btn('size:'+s,['稍小','标准','大号','特大'][i],'btn'+(state.size===s?' chosen':''))).join('')+'</div><h3>学习记录</h3><p>全书已答 '+Object.keys(state.marks).length+' / '+qs.length+' 题，已收藏 '+state.star.length+' 题。进度、错题和收藏只保存在当前浏览器中。换设备或从离线版迁移时，请先在原版本导出记录，再在这里恢复备份。</p><div class="row">'+btn('export','导出记录','btn')+btn('import','恢复备份','btn')+'</div><h3>练习方式</h3><p>选择题和判断题点击即判。填空、程序阅读按文本比对，等价写法可自行改判。编程练习对照参考实现自评，不执行代码。查看答案不会算作答错。答错会同时记入错题本和收藏夹。复习答对后仍保留收藏，可点书签取消。</p><p>按 A–D 或 1–4 选择，方向键切题，Enter 查看答案或进入下一题。多行作答时按 ⌘ / Ctrl + Enter 提交。</p><h3>合并与来源</h3><p>新库优先。主库来自《题库记录.json》，1,354 条合并为 1,306 道，分 10 章。旧网站仅在后面补入 763 道，共 2,069 道。相同题目按新库选项顺序和参考答案判分。题号旁的 ＋ 可查看合并前编号，搜索支持原编号。</p><p>兼容原网站和合并版导出的练习备份。恢复时会替换当前浏览器内的练习记录。主库的部分答案与原网站存在差异，题后有说明，也可以手动改判。程序题通过对照原图或参考实现自评。</p><div class="row">'+btn('corrections','订正与答疑','btn')+btn('coverage','模拟卷对照','btn')+'</div><p class="note">西文优先使用 Palatino，中文使用思源宋体子集，代码使用 Menlo 等等宽字体。</p>')
+ open('设置与备份','<h3>题目字号</h3><div class="row">'+[.9,1,1.14,1.28].map((s,i)=>btn('size:'+s,['稍小','标准','大号','特大'][i],'btn'+(state.size===s?' chosen':''))).join('')+'</div><h3>学习记录</h3><p>全书已答 '+Object.keys(state.marks).length+' / '+qs.length+' 题，已收藏 '+state.star.length+' 题。进度、错题和收藏只保存在当前浏览器中。换设备或从离线版迁移时，请先在原版本导出记录，再在这里恢复备份。</p><div class="row">'+btn('export','导出记录','btn')+btn('import','恢复备份','btn')+'</div><h3>练习方式</h3><p>选择题和判断题点击即判。填空、程序阅读按文本比对，等价写法可自行改判。编程练习对照参考实现自评，不执行代码。查看答案不会算作答错。答错会同时记入错题本和收藏夹。复习答对后仍保留收藏，可点书签取消。</p><p>按 A–D 或 1–4 选择，方向键切题，Enter 查看答案或进入下一题。多行作答时按 ⌘ / Ctrl + Enter 提交。</p><h3>合并与来源</h3><p>新库优先。主库来自《题库记录.json》，1,354 条合并为 1,306 道，分 10 章。旧网站仅在后面补入 763 道，共 2,069 道。相同题目沿用新库选项顺序。已订正的题目按修订答案判分，原答案在题后列出。题号旁的 ＋ 可查看合并前编号，搜索支持原编号。</p><p>兼容原网站和合并版导出的练习备份。恢复时会替换当前浏览器内的练习记录。主库的部分答案与原网站存在差异，题后有说明，也可以手动改判。提交或查看答案后可读详解，点击详解标题可收起。编程题可复制参考代码，原图保留作对照。</p><div class="row">'+btn('corrections','订正与答疑','btn')+btn('coverage','模拟卷对照','btn')+'</div><p class="note">西文优先使用 Palatino，中文使用思源宋体子集，代码使用 Menlo 等等宽字体。</p>')
 }
 function exportData(){
  const url=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'})),a=document.createElement('a');
@@ -497,6 +534,7 @@ function act(cmd){
   if(mode===1&&!m.pending){ids.splice(index,1);go(Math.max(0,Math.min(index,ids.length-1)),true)}
   else render();break
  }
+ case 'copyProgram':copyProgram();break;
  case 'choose':choose(k);break;
  case 'peek':peek();break;
  case 'submit':submit();break;
@@ -528,7 +566,7 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();step(key==='ArrowLeft'?-1:1)
  }else if(/^[a-d1-4]$/i.test(key)){
   choose(/[1-4]/.test(key)?Number(key)-1:'ABCD'.indexOf(key.toUpperCase()))
- }else if(key==='Enter'&&!e.target.closest('button')){
+ }else if(key==='Enter'&&!e.target.closest('button,summary')){
   e.preventDefault();act(currentResult()?'next':'读填'.includes(q.t)?'submit':'peek')
  }
 });

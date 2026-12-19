@@ -1,4 +1,4 @@
-@font-face{font-family:HanText;font-display:swap;src:url(serif.woff2) format("woff2")}
+@font-face{font-family:HanText;font-display:swap;src:url(serif.woff2?v=e26bc053778c) format("woff2")}
 :root{--paper:#faf8f2;--ink:#282720;--red:#ac3829;--sub:#6f6a60;--line:#d5cfc0;--pale:#e4dfd4;--good:#386954;--wash:#f0ede4;--serif:Palatino,"Palatino Linotype","Book Antiqua",HanText,"Source Han Serif SC","思源宋体","Noto Serif CJK SC","Songti SC",SimSun,serif;--mono:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",HanText,"Source Han Serif SC",monospace;--fs:1;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);font-family:var(--serif);font-size:16px;color:var(--ink);font-synthesis:weight style;-webkit-font-smoothing:antialiased}
@@ -215,3 +215,25 @@ nav button[data-act="special"]{gap:0}
 @media(max-width:620px){.special .filters{gap:8px}.special .scopeToggle{gap:4px}}
 @media(max-width:385px){.special .filters{gap:6px}.special .filters button{font-size:12px}}
 @media(max-width:350px){.special .filters{gap:5px}.special .scopeToggle{gap:3px}}
+.explanation{margin:18px 0 4px;padding-top:11px;border-top:1px solid var(--line);font-size:calc(16px * var(--fs));line-height:1.86;overflow-wrap:anywhere}
+.explanation summary{display:flex;align-items:center;gap:9px;width:fit-content;list-style:none;font-size:1.04em;font-weight:600;letter-spacing:.08em;min-height:34px}
+.explanation summary::-webkit-details-marker{display:none}
+.explanation summary:hover{color:var(--red)}
+.explanation summary svg{color:var(--sub);transform:rotate(-90deg)}
+.explanation[open] summary svg{transform:none}
+.explanation p,.choiceNote .noteHead{margin:4px 0}
+.explanation ol{list-style:none;margin:9px 0 0;padding:0}
+.choiceNote{display:grid;align-items:baseline;grid-template-columns:1.4em minmax(0,1fr);gap:7px;border-top:1px solid var(--pale);padding:8px 0}
+.judgment .choiceNote{grid-template-columns:2.5em minmax(0,1fr)}
+.choiceNote b{font-size:1.05em;font-weight:600;color:var(--sub)}
+.choiceNote .noteHead{display:flex;gap:0 1em;flex-wrap:wrap;align-items:baseline}
+.choiceNote small{font-size:13px;letter-spacing:.04em}
+.choiceNote.reference b,.choiceNote.reference small{color:var(--good)}
+.choiceNote.picked b,.choiceNote.picked small{color:var(--red)}
+.choiceNote p{color:#474237;margin:0}
+.explanation code{font-size:.91em}
+.noteHead .optionExcerpt{font-weight:600}
+.noteHead .optionExcerpt code{font-weight:400}
+.feedback .impl{margin:12px 0 -10px;color:var(--sub);font-size:14px}
+.impl .action{color:var(--red)}
+@media(max-width:620px){.explanation{font-size:calc(15.5px * var(--fs))}.choiceNote{gap:4px;padding:9px 0}.choiceNote .noteHead{margin-top:0}}
