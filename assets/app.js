@@ -25,8 +25,13 @@ const num=n=>String(n).padStart(2,'0');
 const icon=(act,k,text,cls='',n=19)=>btn(act,svg(k,n),cls,'title="'+text+'" aria-label="'+text+'"');
 const item=(act,label,extra='',active=false)=>btn(act,label+(extra?'<small>'+extra+'</small>':''),'item'+(active?' active':''));
 const bySource=(a,b)=>Number(a.c>=10)-Number(b.c>=10);
-const region=c=>c===-1?qs:c===-2?qs.filter(q=>q.c<10):c===-3?qs.filter(q=>q.c>=10):c===-4?qs.filter(q=>q.exam).sort((a,b)=>bySource(a,b)||a.exam-b.exam):chapters[c]
-const chapterName=c=>({'-1':'全部章节','-2':'新题库','-3':'旧库补充','-4':'模拟卷同题'}[c]||ch[c])
+const SPECIAL=-5, specialTypes=['判','填','读'];
+const specialQuestions=qs.filter(q=>specialTypes.includes(q.t))
+ .sort((a,b)=>bySource(a,b)||specialTypes.indexOf(a.t)-specialTypes.indexOf(b.t));
+const mainCount=specialQuestions.filter(q=>q.c<10).length;
+const specialTitle='判断 · 填空 · 程序阅读';
+const region=c=>c===SPECIAL?specialQuestions:c===-1?qs:c===-2?qs.filter(q=>q.c<10):c===-3?qs.filter(q=>q.c>=10):c===-4?qs.filter(q=>q.exam).sort((a,b)=>bySource(a,b)||a.exam-b.exam):chapters[c]
+const chapterName=c=>c===SPECIAL?specialTitle:({'-1':'全部章节','-2':'新题库','-3':'旧库补充','-4':'模拟卷同题'}[c]||ch[c])
 const examName=q=>q.exam?cov[q.exam-1].topic+' '+num(cov[q.exam-1].no):''
 function migrateOld(o){
  if(!o||o.union||o.version!==1||!Array.isArray(o.star)||!o.marks)return o;
@@ -51,10 +56,10 @@ function migrateOld(o){
 function directory(){
  const entry=c=>{
   let list=region(c),done=list.filter(q=>rec(q.id)).length;
-  let name=c<0?({'-1':'全部章节','-2':'只练新库','-3':'只练旧库补充','-4':'模拟卷同题'})[c]:'<b>'+num(c<10?c+1:c-9)+'</b>'+ch[c];
+  let name=c===SPECIAL?specialTitle:c<0?({'-1':'全部章节','-2':'只练新库','-3':'只练旧库补充','-4':'模拟卷同题'})[c]:'<b>'+num(c<10?c+1:c-9)+'</b>'+ch[c];
   return item('chapter:'+c,name,done+' / '+list.length,state.c===c)
  };
- open('章节目录',[-1,-2,-3].map(entry).join('')+'<h3>新库　·　'+region(-2).length+' 题</h3>'+ch.slice(0,10).map((_,i)=>entry(i)).join('')+'<h3>旧库补充　·　'+region(-3).length+' 题</h3>'+ch.slice(10).map((_,i)=>entry(i+10)).join(''));
+ open('章节目录',[-1,-2,-3].map(entry).join('')+'<h3>专项题集</h3>'+entry(SPECIAL)+'<h3>新库　·　'+region(-2).length+' 题</h3>'+ch.slice(0,10).map((_,i)=>entry(i)).join('')+'<h3>旧库补充　·　'+region(-3).length+' 题</h3>'+ch.slice(10).map((_,i)=>entry(i+10)).join(''));
 }
 const origin=q=>q.c<10?'新库':'旧库补充';
 function locationLine(q){
@@ -101,8 +106,37 @@ function coverage(){
 }
 
 const allowedTypes=['',...Object.keys(types)];
+const typeChoices=c=>c===SPECIAL?['',...specialTypes]:allowedTypes;
 const base=()=>({version:1,union:1,marks:{},star:[],c:0,t:'',order:0,at:{},size:1,session:null,draft:{}});
 let state=base(),mode=0,ids=[],index=0,page=0,retry=false,feedback=null,ended=false,toastTimer,restore=null,freshIds=new Set();
+// Each book keeps its own position and filters. Marks, drafts and stars share the same question IDs.
+function readView(obj){
+ const c=Number.isInteger(obj.c)&&obj.c>=SPECIAL&&obj.c<ch.length?obj.c:0;
+ const t=typeChoices(c).includes(obj.t)?obj.t:'';
+ const order=Number.isInteger(obj.order)&&orders[obj.order]?obj.order:0;
+ const s=obj.session;
+ let session=null;
+ if(Array.isArray(s?.ids)&&s.ids.length<=qs.length&&s.ids.every(id=>bank.has(id))){
+  session={ids:s.ids,index:Number.isInteger(s.index)?s.index:0,fresh:Array.isArray(s.fresh)?s.fresh.filter(id=>bank.has(id)):[]};
+ }
+ return {c,t,order,session};
+}
+function bookView(special){
+ if((state.c===SPECIAL)===special)return;
+ const next=state.other||readView({c:special?SPECIAL:0});
+ state.other=readView(state);
+ Object.assign(state,next);
+}
+function showBook(special){
+ bookView(special);
+ mode=0;start(state.at[state.c],true);window.scrollTo(0,0);
+}
+function syncRoute(){
+ const hash=state.c===SPECIAL?'#special':'';
+ if(location.hash!==hash&&(location.hash===''||location.hash==='#special')){
+  try{history.replaceState(null,'',location.href.split('#')[0]+hash)}catch{}
+ }
+}
 function sane(obj){
  obj=migrateOld(obj);
  if(!obj||obj.version!==1||!obj.marks||!Array.isArray(obj.star))throw Error();
@@ -115,12 +149,13 @@ function sane(obj){
   }
   if(Array.isArray(obj.draft?.[id]))out.draft[id]=obj.draft[id].map(String);
  }
- if(Number.isInteger(obj.c)&&obj.c>=-4&&obj.c<ch.length)out.c=obj.c;
- if(allowedTypes.includes(obj.t))out.t=obj.t;
- if(Number.isInteger(obj.order)&&orders[obj.order])out.order=obj.order;
+ Object.assign(out,readView(obj));
+ if(obj.other&&typeof obj.other==='object'){
+  const other=readView(obj.other);
+  if((out.c===SPECIAL)!==(other.c===SPECIAL))out.other=other;
+ }
  if([.9,1,1.14,1.28].includes(obj.size))out.size=obj.size;
- for(let i=-4;i<ch.length;i++)if(bank.has(obj.at?.[i]))out.at[i]=obj.at[i];
- if(Array.isArray(obj.session?.ids)&&obj.session.ids.every(id=>bank.has(id))&&obj.session.ids.length<=qs.length)out.session={ids:obj.session.ids,index:obj.session.index,fresh:Array.isArray(obj.session.fresh)?obj.session.fresh.filter(id=>bank.has(id)):[]};
+ for(let i=SPECIAL;i<ch.length;i++)if(bank.has(obj.at?.[i]))out.at[i]=obj.at[i];
  return out;
 }
 try{const raw=localStorage.getItem(KEY)||localStorage.getItem('csu_cpp_workbook_01');if(raw)state=sane(JSON.parse(raw))}catch(e){$('notice').hidden=false}
@@ -133,6 +168,7 @@ const curr=()=>bank.get(ids[index]);
 const pool=()=>mode===0?region(state.c).filter(q=>(!state.t||q.t===state.t)&&(state.order!==2||!rec(q.id))&&(state.order!==3||q.old||q.diff)):qs.filter(q=>mode===1?pending(q.id):star(q.id));
 function shuffle(arr){for(let i=arr.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}arr.sort((a,b)=>bySource(bank.get(a),bank.get(b)))}
 function start(prefer,restoreSession=false,redo=false){
+ syncRoute();
  ids=pool().map(q=>q.id);
  if(state.order===1&&!mode)shuffle(ids);
  freshIds=new Set(mode===1 || !mode&&state.order===1 || redo ?ids:[]);
@@ -151,13 +187,16 @@ function go(n,fresh=false,scroll=true){
  if(scroll)window.scrollTo(0,0)
 }
 function switchMode(m){
+ if(m===0&&state.c===SPECIAL){showBook(false);return}
  if(mode===m&&m===0&&!ended){act('chapter');return}
  mode=m;start(null,m===0);window.scrollTo(0,0)
 }
 function pickChapter(c){
+ if(c===SPECIAL&&state.c!==SPECIAL){showBook(true);return}
+ bookView(c===SPECIAL);
  mode=0;state.c=c;state.t='';state.order=0;start(state.at[c]);window.scrollTo(0,0);
 }
-function selectType(t){state.t=t;start();window.scrollTo(0,0)}
+function selectType(t){if(!typeChoices(state.c).includes(t))return;state.t=t;start();window.scrollTo(0,0)}
 function selectOrder(n){state.order=n;start(undefined,false,n===3);window.scrollTo(0,0)}
 
 function toast(s){clearTimeout(toastTimer);$('toast').textContent=s;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,2300)}
@@ -170,14 +209,19 @@ function open(title,html){
 }
 function navigation(){
  const w=Object.values(state.marks).filter(m=>m.pending).length;
- $('nav').innerHTML=['刷题','错题本','收藏夹'].map((s,i)=>btn('mode:'+i,s+(i===1&&w?'<sup>'+w+'</sup>':''),mode===i?'on':'',mode===i?'aria-current="page"':'')).join('');
+ const active=mode?mode:state.c===SPECIAL?SPECIAL:0;
+ const tabs=[[0,'刷题'],[SPECIAL,'专项<span>题集</span>'],[1,'错题本'+(w?'<sup>'+w+'</sup>':'')],[2,'收藏夹']];
+ $('nav').innerHTML=tabs.map(([i,label])=>btn(i===SPECIAL?'special':'mode:'+i,label,active===i?'on':'',
+  (active===i?'aria-current="page" ':'')+(i===SPECIAL?'aria-label="专项题集" title="'+specialTitle+'"':''))).join('');
  $('tools').innerHTML=btn('search',svg('search',20)+'<span>搜题</span>','','aria-label="搜索题库" title="搜索题库 (⌘K)"')+'<i></i>'+icon('settings','gear','设置与备份','',21);
  $('closer').innerHTML=svg('close');
 }
 function heading(){
  let c=state.c,h=mode===1?'错题本':mode===2?'收藏夹':chapterName(c);
  let kicker=mode?'复习手记':c<0?({'-1':'新库在前 · 旧库补充在后','-2':'主库 · 十章','-3':'旧库独有 · 十三章','-4':'2026 秋 · 新库优先'})[c]:c<10?'新库 · 第'+cn[c]+'章':'旧库补充 · 第'+cn[c-10]+'章';
- $('hero').className='hero'+(h.length>=6?' long':'');
+ const special=!mode&&c===SPECIAL;
+ if(special)kicker='专项题集 · 新库 '+mainCount+' · 旧库补充 '+(specialQuestions.length-mainCount);
+ $('hero').className='hero'+(h.length>=6?' long':'')+(special?' special':'');
  $('hero').innerHTML='<div class="kicker">'+kicker+'</div><h1>'+(mode?h:btn('chapter',h+svg('down',21),'','title="切换章节" aria-label="'+h+'，切换章节"'))+'</h1><div class="filters">'+
  (mode?'<span class="muted">'+(mode===1?'待复习 '+Object.values(state.marks).filter(m=>m.pending).length+' 题':'已收藏 '+state.star.length+' 题')+'</span><i class="pipe"></i>'+btn('shuffle',svg('shuffle',17)+'乱序重练')+(mode===1?'<i class="pipe"></i>'+btn('history','历史错题'):''):
  btn('order',svg(state.order===1?'shuffle':'list',17)+orders[state.order]+svg('down',14))+'<i class="pipe"></i>'+btn('type',(types[state.t]||'全部题型')+svg('down',14))+'<i class="pipe"></i>'+btn('coverage','模拟卷','examLink'))+'</div>'
@@ -263,7 +307,7 @@ function render(){
  navigation();heading();
  if(ended||!ids.length){empty();return}
  let q=curr(),res=currentResult(),sel='选判'.includes(q.t),m=rec(q.id);
- document.title=chapterName(q.c)+' · '+(index+1)+' / '+ids.length+' · C++ 习题集';
+ document.title=(!mode&&state.c===SPECIAL?'专项题集':chapterName(q.c))+' · '+(index+1)+' / '+ids.length+' · C++ 习题集';
  const suffix=mode||state.c<0?'<span>'+ch[q.c]+'　'+num(pos.get(q.id))+'</span>':'';
  let extra=(!sel&&!res&&q.t!=='编'?btn('skip','跳过本题','action'):'')+suffix+(m?.w?'<span>累计答错 '+m.w+' 次</span>':'')+((m?.w)?btn('pending',pending(q.id)?'标为已掌握':'放回错题本','action'):'');
  if(mode===2&&!m?.w)extra=suffix;
@@ -279,6 +323,7 @@ function empty(){
  if(ended)a+=btn('restart','再练一次','btn');
  if(mode===1)a+=btn('history','历史错题','btn');
  if(!mode&&ended&&state.c>=0&&state.c<ch.length-1)a+=btn('chapter:'+(state.c+1),state.c===9?'进入旧库补充':'下一章','btn red');
+ else if(state.c===SPECIAL)a+=btn(mode?'special':'chapter:'+SPECIAL,mode?'返回专项题集':'回到题集','btn red');
  else a+=btn(mode?'mode:0':'chapter:'+state.c,mode?'返回刷题':'回到本章','btn red');
  $('body').innerHTML='<section class="empty"><h2>'+title+'</h2><p>'+info+'</p>'+a+'</section>';
 }
@@ -327,6 +372,11 @@ function step(n){
 }
 function target(id){
  const q=bank.get(id);if(!q)return;
+ if(!mode&&state.c===SPECIAL&&specialTypes.includes(q.t)){
+  if(ids.includes(id))go(ids.indexOf(id));else{state.t='';state.order=0;start(id)}
+  window.scrollTo(0,0);return
+ }
+ bookView(false);
  mode=0;state.c=q.c;state.t='';state.order=0;start(id);window.scrollTo(0,0)
 }
 function searchBox(history=false){
@@ -374,6 +424,7 @@ function act(cmd){
  if(d.open&&!['page','size','export','import','more','settings'].includes(a))close();
  switch(a){
  case 'mode':switchMode(k);break;
+ case 'special':if(!mode&&state.c===SPECIAL&&!ended)act('type');else showBook(true);break;
  case 'settings':settings();break;
  case 'sources':sources();break;
  case 'zoom':zoom(arg);break;
@@ -382,7 +433,7 @@ function act(cmd){
  case 'export':exportData();break;
  case 'import':$('upload').click();break;
  case 'restore':if(restore){state=restore;mode=0;start(null,true);restore=null;toast('备份已恢复')}break;
- case 'corrections':mode=0;state.c=-1;state.t='';selectOrder(3);break;
+ case 'corrections':bookView(false);mode=0;state.c=-1;state.t='';selectOrder(3);break;
  case 'search':case 'history':searchBox(a==='history');break;
  case 'target':target(k);break;
  case 'chapter':
@@ -391,9 +442,10 @@ function act(cmd){
  case 'type':
   if(arg!==undefined){selectType(arg);break}
   {let list=region(state.c);
-  open('选择题型',allowedTypes.map(t=>{
-   const count=list.filter(q=>!t||q.t===t).length;
-   return count?item('type:'+t,types[t]||'全部题型',count+' 题',state.t===t):''
+  open(state.c===SPECIAL?'专项题集':'选择题型',typeChoices(state.c).map(t=>{
+   const group=list.filter(q=>!t||q.t===t);
+   const done=state.c===SPECIAL?'已答 '+group.filter(q=>rec(q.id)).length+' / ':'';
+   return group.length?item('type:'+t,types[t]||'全部题型',done+group.length+' 题',state.t===t):''
   }).join(''))}break;
  case 'order':
   if(arg!==undefined){selectOrder(k);break}
@@ -449,4 +501,9 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();act(currentResult()?'next':'读填'.includes(q.t)?'submit':'peek')
  }
 });
-start(null,true);
+window.addEventListener('hashchange',()=>{
+ if(location.hash==='#special'||!location.hash){close();showBook(location.hash==='#special')}
+});
+if(location.hash==='#special')bookView(true);
+else if(location.protocol!=='file:'&&!location.hash)bookView(false);
+start(state.at[state.c],true);
