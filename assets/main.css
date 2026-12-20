@@ -1,4 +1,4 @@
-@font-face{font-family:HanText;font-display:swap;src:url(serif.woff2?v=e26bc053778c) format("woff2")}
+@font-face{font-family:HanText;font-display:swap;src:url(serif.woff2?v=d0707571475d) format("woff2")}
 :root{--paper:#faf8f2;--ink:#282720;--red:#ac3829;--sub:#6f6a60;--line:#d5cfc0;--pale:#e4dfd4;--good:#386954;--wash:#f0ede4;--serif:Palatino,"Palatino Linotype","Book Antiqua",HanText,"Source Han Serif SC","思源宋体","Noto Serif CJK SC","Songti SC",SimSun,serif;--mono:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",HanText,"Source Han Serif SC",monospace;--fs:1;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);font-family:var(--serif);font-size:16px;color:var(--ink);font-synthesis:weight style;-webkit-font-smoothing:antialiased}
@@ -28,7 +28,6 @@ nav sup{font-size:13px;margin-left:-5px;color:var(--red)}
 .tools button{font-size:15px;height:40px;gap:7px}
 .tools i,.pipe{width:1px;height:16px;background:var(--line)}
 .hero{height:204px;position:relative;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;isolation:isolate;border-bottom:1px solid #b9b2a3}
-.hero:before{position:absolute;z-index:-1;content:"";top:0;right:-4%;height:100%;width:min(91%,1020px);background:url(hills.webp) center right / 100% auto no-repeat;background-color:var(--paper);background-blend-mode:multiply;pointer-events:none;mask-image:linear-gradient(to right,transparent 6%,black 23%,black 91%,transparent 100%)}
 .hero .kicker{font-size:15px;color:var(--red);display:flex;gap:13px;align-items:center;letter-spacing:3px;font-weight:600;margin-bottom:7px}
 .kicker:before{content:"";width:30px;height:1px;background:var(--red)}
 h1,h1 button{font-size:42px;letter-spacing:3px;font-weight:bold;line-height:1.45;gap:14px;text-align:left}
@@ -237,3 +236,293 @@ nav button[data-act="special"]{gap:0}
 .feedback .impl{margin:12px 0 -10px;color:var(--sub);font-size:14px}
 .impl .action{color:var(--red)}
 @media(max-width:620px){.explanation{font-size:calc(15.5px * var(--fs))}.choiceNote{gap:4px;padding:9px 0}.choiceNote .noteHead{margin-top:0}}
+
+/* Polished rim, transparent centre. The backdrop bends only where there
+   is no text. A light track uses the local pointer position. */
+:root{
+ --film:rgba(242,249,245,.55);--haze:rgba(252,252,249,.82);--shine:rgba(255,255,255,.96);
+ --glint:rgba(255,255,255,.82);--edge:#244b4229;--dip:#6a99923b;--rise:#1257481b;
+ --track:rgba(169,202,189,.44);--track2:rgba(211,230,221,.59);
+ --shade:rgba(18,57,54,.105);--cap-big:0 9px 21px -9px var(--shade),0 2px 5px -2px var(--shade);
+ --cap-in:inset 1px 1.5px 1px var(--shine),inset -1px -.8px 1px var(--glint),inset 0 -3px 5px -2px var(--dip),inset 0 2px 9px -3px var(--shine);
+}
+:root[data-theme=dark]{
+ --film:rgba(40,64,60,.46);--haze:rgba(25,38,35,.79);--shine:rgba(233,255,248,.36);
+ --glint:rgba(232,255,250,.19);--edge:#adf2d324;--dip:#86cfba3d;--rise:#abf9d513;
+ --track:rgba(108,164,153,.41);--track2:rgba(86,119,113,.23);--shade:rgba(0,0,0,.46)
+}
+.liquid,.drop{
+ --mx:26%;--my:4%;border-radius:999px;isolation:isolate;
+ background:var(--panel);box-shadow:0 0 0 .6px var(--edge),var(--cap-in),var(--cap-big);
+}
+.liquid:not(dialog){position:relative}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ .liquid,.drop{background:linear-gradient(165deg,var(--film) 4%,transparent 74%,var(--rise)),var(--film);
+   -webkit-backdrop-filter:saturate(155%) blur(14px);
+   backdrop-filter:var(--rays,blur(0px)) saturate(155%) blur(var(--frost,14px))}
+}
+.liquid:before,.liquid:after,.drop:before{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;z-index:-1}
+.liquid:before,.drop:before{
+ background:radial-gradient(ellipse 105px 48px at var(--mx) var(--my),var(--glint),transparent 97%),
+  linear-gradient(125deg,var(--glint),transparent 23% 72%,var(--glint) 121%);
+ opacity:.55;transition:opacity .45s
+}
+.liquid:after{
+ padding:1.2px;
+ background:linear-gradient(143deg,var(--shine) 0% 12%,transparent 29% 63%,var(--shine) 89%,var(--dip)),
+ radial-gradient(ellipse 86px 52px at var(--mx) var(--my),var(--shine) 39%,transparent 100%);
+ -webkit-mask:linear-gradient(black 0 0) content-box,linear-gradient(black 0 0);
+ -webkit-mask-composite:xor;mask-composite:exclude
+}
+.liquid:hover:before{opacity:.95}
+/* The moving bead sits below the actual controls, including keyboard focus. */
+.meniscus{
+ z-index:-1;pointer-events:none;position:absolute;left:0;top:0;opacity:0;
+ transition:opacity .26s;will-change:transform;
+ border-radius:999px;
+ border:1px solid var(--glint);background:linear-gradient(165deg,var(--track),var(--track2) 72%,var(--glint));
+ box-shadow:0 1px 3px var(--shade),inset 0 1px 1.6px var(--shine),inset 0 -2px 2px var(--dip),inset 1.5px 2px 7px -3px var(--shine)
+}
+
+.quantum-rose,.rose-mark{display:block;width:100%;height:auto}
+.quantum-rose{position:relative;isolation:isolate;user-select:none}
+:root:not([data-theme=dark]) .quantum-rose{filter:saturate(.78) hue-rotate(-6deg)}
+.quantum-rose img,.quantum-rose canvas{display:block;width:100%;height:auto;pointer-events:none}
+.quantum-rose canvas{position:absolute;inset:0}
+.quantum-rose:has(canvas:not([hidden])) img{opacity:0}
+.quantum-rose canvas[hidden]{display:none}
+
+/* Same warm paper, green ink and moving optical surfaces as the personal site. */
+:root{--paper:#faf9f5;--ink:#182321;--red:#115f52;--sub:#56655f;--line:#cdd5cc;--pale:#dfe5de;--good:#17644d;--wash:#eaf0eb;--panel:#fcfbf8;--copper:#946035;--bad:#a53627;--spring:cubic-bezier(.22,1.42,.35,1)}
+body{background:radial-gradient(ellipse at 85% 0,#eaf3f280,transparent 56%),var(--paper);background-repeat:no-repeat;background-size:100% 650px}
+body:before{opacity:.12}
+::selection{background:#bcded4;color:#113c34}
+header{position:sticky;top:0;z-index:5;isolation:isolate;border:none}
+header:before{content:"";position:absolute;inset:0 0 -21px;z-index:-1;pointer-events:none;background:linear-gradient(var(--paper) 0%,color-mix(in srgb,var(--paper) 88%,transparent) 45%,transparent)}
+header .wrap{height:88px;gap:12px}
+.brand strong{font-size:22px;letter-spacing:.06em}
+.brand small{border-color:var(--line)}
+.brand svg{width:34px}
+.navigation{margin-left:auto;display:flex;align-items:center;max-width:100%;padding:5px;overflow:clip;overflow-clip-margin:3px;--frost:9px}
+nav,.tools{height:auto;margin:0;gap:0}
+nav button,.tools button{height:40px;border-radius:60px;padding:0 18px;gap:0;letter-spacing:.05em}
+nav button.on:after{display:none}
+nav button.on{font-weight:600}
+nav button.running:before{content:'';width:5px;height:5px;background:var(--copper);border-radius:50%;position:absolute;top:5px;right:10px}
+nav button:focus-visible,.tools button:focus-visible{outline-offset:-2px}
+nav sup{margin-left:3px;font-size:12px;align-self:center;transform:translateY(-4px);line-height:1}
+.tools button{padding:0 11px;gap:5px}
+.tools button:last-child{width:40px;padding:0}
+.tools{padding-left:10px;margin-left:4px;position:relative}
+.tools:before{content:"";position:absolute;height:16px;width:1px;top:calc(50% - 8px);left:1px;background:var(--edge)}
+.tools i{display:none}
+.frontispiece{position:relative}
+.hero{height:226px;border-color:var(--line)}
+.frontispiece .quantum-rose{position:absolute;width:248px;top:50%;right:3.2%;transform:translateY(-50%);touch-action:pan-y;cursor:crosshair}
+h1,h1 button{font-weight:600}
+.hero .kicker{font-size:14px}
+.hero .filters{margin-top:20px}
+.btn,select,.sheetBottom,.panel .chosen{border-radius:100px;border-color:var(--edge);background:linear-gradient(157deg,#ffffffc4,var(--film));box-shadow:var(--cap-in),0 3px 8px -5px var(--shade)}
+.btn:not(:disabled):active,.cell:not(:disabled):active{transform:scale(.965)}
+.btn.red{background:linear-gradient(160deg,#237865,#125d51 79%);border-color:#185d4c;color:white;box-shadow:inset 0 1px 2px #f6ffff7a,inset 0 -2px 4px #002a2540,0 6px 18px -7px #175e4b55}
+.btn.red:hover:not(:disabled){background:linear-gradient(160deg,#166251,#0b4d41);color:white}
+select{padding-inline:14px 26px}
+input[type=text],input[type=search],textarea{border-color:#bfcfc7;background:#ffffff7d;border-radius:11px;box-shadow:inset 0 2px 5px #194c3c06}
+dialog{background:var(--panel);border:1px solid #fff9;box-shadow:0 20px 72px #152e2730,var(--cap-in);border-radius:23px}
+dialog::backdrop{background:#0d271f33;-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px)}
+dialog .dialog-title{background:linear-gradient(127deg,var(--film),#fff7)}
+.panel .searchbar{background:var(--panel)}
+.snip{border-radius:10px;border:1px solid var(--pale);background:#eaf0ed85}
+.line:before{font-variant-numeric:tabular-nums}
+pre{color:#1e302d}.kw{color:#176453}.macro{color:#855729}.lit{color:#25558c}.str{color:#984437}
+.option{padding-inline:9px}
+.option:not(:disabled):hover{background:#e7efea8a}
+.letter{border-color:#a8b8af;color:#36463e}
+.cell,.sq,kbd{border-color:var(--line);border-radius:9px}
+.cell{background:linear-gradient(150deg,#ffffff9c,#fafdf62b);box-shadow:inset 0 1px 0 #ffffffba}
+.cell.star:before{right:6px}
+.cell.bad,.wrong,.choiceNote.picked b,.choiceNote.picked small{color:var(--bad)}
+.cell.curr,.cell.curr:hover:not(:disabled){background:var(--red);color:white}
+.explanation .choiceNote p,.feedback .reason{color:#36423d}
+.track{background:var(--pale);border-radius:4px}
+.track i{background:linear-gradient(95deg,var(--red),#569784)}
+.grid{gap:10px}
+#toast{border-radius:18px;background:#173b32}
+.hero.mockCondensed{height:169px}
+.mockCondensed+.quantum-rose{width:177px;right:6%}
+.mockHero h1{display:flex;align-items:baseline;gap:12px}
+.mockHero .examScore{font-size:1.34em;line-height:1;color:var(--red);letter-spacing:-1px}
+.mockHero h1 small{font-size:.5em;font-weight:400;letter-spacing:0;color:var(--sub)}
+.mockMeta{margin-top:14px;color:#42554b;font-size:17px;letter-spacing:.03em}
+.mockCover{grid-template-columns:minmax(0,1fr) 350px;gap:65px}
+.mockCover h2{font-size:22px;letter-spacing:.08em;margin:2px 0 18px}
+.mockTable{width:100%;border-collapse:collapse;text-align:right;font-size:18px;font-variant-numeric:tabular-nums}
+.mockTable th{font-weight:500;text-align:left}
+.mockTable td,.mockTable th{padding:13px 10px;border-bottom:1px solid var(--pale)}
+.mockTable thead th:not(:first-child){text-align:right}
+.mockTable th:first-child{padding-left:0}
+.mockTable thead{font-size:14px;color:var(--sub)}
+.mockTable thead th{padding-top:0;border-bottom-color:var(--line)}
+.mockTable em{font-style:normal;color:var(--red);margin-right:16px}
+.mockTable th span,.mockDate{font-size:14px;color:var(--sub);margin-left:10px}
+.mockTable .mockLink{gap:5px}.mockTable .mockLink svg{color:var(--sub)}
+.mockTable tfoot th,.mockTable tfoot td{border-bottom:0;font-weight:600;color:var(--red)}
+.mockCover aside p,.examFoot{font-size:16px;line-height:1.95;color:#37473f;margin:13px 0}
+.examFoot,.mockDate{color:var(--sub);font-size:14px;margin:8px 0}
+.mockPrimary{margin:10px 0 16px;min-width:166px}
+.reviewLinks button{width:100%;justify-content:space-between;min-height:41px;border-bottom:1px solid var(--pale);font-size:16px}
+.reviewLinks button svg{color:var(--sub)}
+.mockSections{display:flex;align-items:center;gap:25px;margin-top:11px}
+.mockSections button{font-size:16px;letter-spacing:.07em;min-height:29px;color:var(--sub)}
+.mockSections .here{color:var(--red);text-decoration:underline;text-underline-offset:6px}
+.sitting .quantum-rose{display:none}
+.sitting .hero{height:155px}
+.sitting .hero h1,.mockCondensed h1{font-size:32px}
+#examBar{display:flex;align-items:center;gap:12px;padding:4px 5px 4px 17px;--frost:12px}
+#examBar .quiet{height:36px;min-height:36px;padding:0 9px;color:var(--sub)}
+#examBar .timeLabel{font-size:14px;padding:0 0 0 16px;border-left:1px solid var(--line)}
+#examBar time{font-size:25px;min-width:62px;letter-spacing:.025em;font-variant-numeric:tabular-nums}
+#examBar .btn{height:38px;font-size:15px;padding:0 19px}
+.mockLayout .type{letter-spacing:0}
+.mockLayout .flagOn,.legend .flagged{color:var(--copper)}
+.mockLayout .option[aria-pressed=true]{background:#e2eeea99;color:#143f37}
+.mockLayout .option[aria-pressed=true] .letter{background:var(--red);border-color:var(--red);color:white}
+.mockLayout .option[aria-pressed=true] .optText{font-weight:600}
+.mockLayout .track{margin-bottom:18px}
+.examGrid,.panel .examGrid{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.examGrid .cell{height:35px}
+.examGrid .cell.done:not(.curr){background:#deede6;border-color:#bbd3c7;color:var(--red)}
+.examGrid .cell.some:not(.curr),.examGrid .cell.wait:not(.curr){background:#f7eed4;border-color:#e4cea4;color:#815020}
+.legend .some i{background:#dfb456}
+.legend .flagged i{border-radius:0;clip-path:polygon(0 0,100% 0,100% 100%,50% 70%,0 100%);background:var(--copper)}
+.sheetBottom{width:100%;margin-top:23px}
+.examProgress{color:var(--sub);font-variant-numeric:tabular-nums;font-size:15px}
+.examProgress:before{content:'已答 ';font-size:14px}
+.ownTitle{font-size:16px;letter-spacing:.12em;margin-top:26px}
+.ownAnswer{font-family:var(--mono);border-color:var(--line)}
+.blankResult{display:flex;gap:18px;font-size:14px}
+.resultBand{display:flex;align-items:center;gap:18px;margin:22px 0 6px;padding:12px 0;border-block:1px solid var(--line);font-size:17px}
+#mockGrade{scroll-margin-top:105px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px;padding-top:18px}
+#mockGrade small{font-size:14px;color:var(--sub);flex-basis:100%}
+#mockGrade button{height:38px}
+#answer,.snip{scroll-margin-top:95px}
+@media(max-width:1080px){
+ .navigation button{padding:0 14px}
+ .frontispiece .quantum-rose{width:215px;right:3%}
+ .hero{height:200px}.mockCondensed+.quantum-rose{width:157px}
+ .mockCover{grid-template-columns:minmax(0,1fr) 284px;gap:32px}
+ .mockLayout .legend{gap:4px}.mockLayout .legend span{gap:4px}
+}
+@media(max-width:820px){
+ .navigation button{font-size:15px;padding-inline:10px;letter-spacing:0}
+ .navigation .tools{padding-left:5px}
+ .navigation .tools button{padding:0;width:34px}
+ .navigation .tools button svg{width:18px}
+ .brand svg{width:28px}
+ .brand strong{font-size:18px}
+ .tools button span{display:none}
+ nav sup{display:none}
+ .hero{height:186px}.frontispiece .quantum-rose{width:188px;right:0}
+ .mockCondensed+.quantum-rose{width:154px}
+ .mockCover{display:flex;flex-direction:column;gap:24px}
+ .mockCover aside{display:block;border:0;border-bottom:1px solid var(--line);padding:0 0 18px;order:-1;width:100%}
+ .mockCover h2{font-size:20px;margin:0 0 12px}
+ .mockCover aside p{margin:7px 0;font-size:15px;line-height:1.8}
+ .mockCover .mockPrimary{margin:10px 0}
+ .mockTable .mockLink svg{display:none}
+}
+@media(max-width:680px){
+ header .wrap{height:72px;gap:7px}
+ .brand svg,.brand small{display:none}
+ .brand strong{font-size:16px}.brand b{font-size:20px}
+ .navigation{padding:4px}
+ .navigation button{font-size:14px;padding-inline:9px;height:35px}
+ .navigation .tools button{width:29px}
+ .navigation .tools button svg{width:16px}
+ .hero{height:171px}
+ .hero h1,.hero h1 button{font-size:31px}
+ .hero.special h1 button,.hero.long h1 button{font-size:25px}
+ .frontispiece .quantum-rose{width:153px;top:43%;right:0}
+ .hero .filters{margin-top:19px;gap:10px}
+ .hero .filters button{font-size:13px;gap:4px}
+ .mockSections{gap:20px}
+ .mockMeta{font-size:15px}
+}
+@media(max-width:550px){
+ .wrap{width:91%}
+ header .wrap{height:65px}
+ .brand strong{font-size:0;letter-spacing:0}
+ .brand strong b{font-size:21px;letter-spacing:-1px}
+ .navigation button{padding-inline:8px}
+ .hero{height:164px}
+ .hero .kicker{font-size:12px;letter-spacing:1px}
+ .hero h1,.hero h1 button{font-size:27px;letter-spacing:1px}
+ .hero.special h1 button,.hero.long h1 button{font-size:clamp(19px,5.25vw,25px)}
+ .frontispiece .quantum-rose{width:clamp(96px,29vw,143px);top:39%;right:0}
+ .hero .filters{margin-top:27px;gap:10px}
+ .hero.special .filters{gap:7px}
+ .filters .pipe{height:12px}
+ .hero .filters button svg:first-child:not(:last-child){display:none}
+ .hero.mockCondensed h1,.sitting .hero h1{font-size:25px}
+ .hero.mockCondensed,.sitting .hero{height:141px}
+ .mockSections{gap:17px;margin-top:18px}
+ .mockSections button{font-size:14px}
+ .mockMeta{font-size:14px;letter-spacing:0;margin-top:20px}
+ .mockHero h1{gap:7px}
+ .mockHero .examScore{font-size:1.19em}
+ .mockHero .kicker{letter-spacing:.2px}
+ .mockCover h2{font-size:18px}
+ .mockTable td,.mockTable th{font-size:15px;padding:11px 5px}
+ .mockTable thead th{font-size:13px}
+ .mockTable em{margin-right:8px}
+ .mockTable th span{display:none}
+ .mockLayout .qtop .row{gap:10px}
+ #examBar{gap:9px;padding:4px 5px 4px 7px}
+ #examBar time{font-size:21px;min-width:54px}
+ #examBar .timeLabel{font-size:12px;padding-left:9px}
+ #examBar .btn{height:34px;padding:0 15px}
+ .examProgress:before{content:''}
+}
+@media(max-width:425px){
+ .navigation button{padding-inline:7px}
+ .navigation .tools button{width:26px}
+ .navigation .tools{padding-left:4px;margin-left:0}
+ .navigation .tools button svg{width:15px}
+ .hero.special .filters{gap:6px}
+ .hero.special .filters button{font-size:12px}
+ .frontispiece .quantum-rose{right:-1.5%;width:28vw}
+ .mockMeta{font-size:13px}
+ .hero.mockCondensed h1{font-size:23px}
+ .mockLayout .qtop button{gap:4px;font-size:13px}
+}
+@media(max-width:379px){
+ .navigation button{padding-inline:5px;font-size:13px}
+ .navigation .tools button{width:24px}
+ .brand strong b{font-size:19px}
+ .hero.special .filters{gap:4px}
+ .hero h1,.hero h1 button{font-size:24px}
+ .hero.long h1 button,.hero.special h1 button{font-size:18.5px}
+ .hero.mockCondensed h1{font-size:21px}
+ .hero.mockHero .kicker{font-size:11px}
+ .mockSections{gap:14px}
+ #examBar .timeLabel{display:none}
+}
+@media(max-width:345px){
+ .navigation button{padding-inline:4px}
+ .navigation .tools button{width:21px}
+ .hero.special .filters button{font-size:11.5px}
+ .hero.mockCondensed h1{font-size:20px}
+ .hero.special h1 button{letter-spacing:0;font-size:18px}
+ .frontispiece .quantum-rose{right:-2%;width:26vw}
+ .mockLayout .qtop .row{gap:7px}
+ .mockLayout .num .pipe{margin-inline:2px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+.option.no .letter{background:var(--bad)}
+.codeinput,textarea,input,.option,.cell{scroll-margin-top:104px}
+.examGrid .cell.curr.star:before{background:#ffe6a7}
+body.reviewing .hero.mockCondensed .kicker{letter-spacing:1px}
+@media(max-width:620px){
+ .hero .filters .examLink{white-space:nowrap}
+ .frontispiece:has(.mockCondensed) .quantum-rose{top:33%;width:23vw}
+}

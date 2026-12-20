@@ -117,6 +117,305 @@ const allowedTypes=['',...Object.keys(types)];
 const typeChoices=c=>c===SPECIAL?['',...specialTypes]:allowedTypes;
 const base=()=>({version:1,union:1,wrongStars:1,newOnly:false,marks:{},star:[],c:0,t:'',order:0,at:{},size:1,session:null,draft:{}});
 let state=base(),mode=0,ids=[],index=0,page=0,retry=false,feedback=null,ended=false,toastTimer,restore=null,freshIds=new Set();
+// Only the canonical main-bank entries are eligible. Survey metadata and practice filters never affect the draw.
+const MOCK=3, MOCK_TIME=90*60*1000;
+const mockParts=[
+ {t:'选',name:'单选题',start:0,n:20,unit:1.5,total:30},
+ {t:'填',name:'填空题',start:20,n:9,unit:2.5,total:30},
+ {t:'判',name:'判断题',start:29,n:14,unit:1,total:14},
+ {t:'读',name:'问答题',start:43,n:4,unit:4,total:16},
+ {t:'编',name:'编程题',start:47,n:1,unit:10,total:10}
+];
+const mockPart=i=>mockParts.find(p=>p.start<=i&&i<p.start+p.n);
+const mockQuestion=(paper,i)=>bank.get(paper.ids[i]);
+const mockFull=(paper,i)=>mockPart(i).unit*mockQuestion(paper,i).a.length;
+const mockStarted=(paper,i)=>paper.v[i].some(x=>x.trim());
+const mockDone=(paper,i)=>paper.v[i].every(x=>x.trim());
+const mockSolved=(paper,i)=>paper.scores[i]===mockFull(paper,i);
+const mockCount=paper=>paper.ids.filter((_,i)=>mockDone(paper,i)).length;
+const mockRemaining=paper=>Math.max(0,Math.min(MOCK_TIME,paper.start+MOCK_TIME-Date.now()));
+const mockTime=ms=>num(Math.floor(ms/60000))+':'+num(Math.floor(ms/1000)%60);
+const mockDate=ms=>{const dt=new Date(ms);return (dt.getMonth()+1)+' 月 '+dt.getDate()+' 日　'+num(dt.getHours())+':'+num(dt.getMinutes())};
+let mockReview=-1;
+function drawMock(previous=[]){
+ const pool=qs.filter(q=>q.c<10);
+ function mix(arr){
+  for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}
+  return arr
+ }
+ function take(t,n,blanks=1){
+  const items=pool.filter(q=>q.t===t&&q.a.length===blanks);
+  const fresh=items.filter(q=>!previous.includes(q.id));
+  if(items.length<n)throw Error('题量不足');
+  return mix(fresh.length>=n?fresh:items).slice(0,n)
+ }
+ const picked=mockParts.flatMap(p=>p.t==='填'?mix([...take('填',6),...take('填',3,2)]):take(p.t,p.n));
+ return {start:Date.now(),end:0,at:0,ids:picked.map(q=>q.id),v:picked.map(q=>q.a.map(()=>'')),flag:picked.map(()=>false)}
+}
+function cleanMock(m){
+ if(!m)return null;
+ const valid=Array.isArray(m.ids)&&m.ids.length===48&&new Set(m.ids).size===48&&
+   Array.isArray(m.v)&&m.v.length===48&&Array.isArray(m.flag)&&m.flag.length===48&&
+   Number.isSafeInteger(m.at)&&m.at>=0&&m.at<48&&Number.isSafeInteger(m.start)&&m.start>0&&
+   Number.isSafeInteger(m.end)&&(!m.end||(m.end>=m.start&&m.end<=m.start+MOCK_TIME))&&
+   m.ids.every((id,i)=>{
+    const q=bank.get(id),a=m.v[i];
+    return q&&q.c<10&&q.t===mockPart(i).t&&typeof m.flag[i]==='boolean'&&Array.isArray(a)&&a.length===q.a.length&&a.every(s=>typeof s==='string')&&
+     (q.t!=='选'||['','A','B','C','D'].includes(a[0]))&&(q.t!=='判'||['','正确','错误'].includes(a[0]))
+   })&&m.v.slice(20,29).flat().length===12;
+ if(!valid)return null;
+ const {start,end,at,ids,v,flag}=m, out={start,end,at,ids,v,flag};
+ if(end){
+  if(!Array.isArray(m.scores)||m.scores.length!==48||!m.scores.every((s,i)=>s===null?i===47&&mockStarted(m,i):Number.isFinite(s)&&s>=0&&s<=mockFull(m,i)&&Number.isInteger(i===47?s:s/mockPart(i).unit)))return null;
+  out.scores=m.scores;
+  out.manual=ids.map((_,i)=>m.manual?.[i]===true)
+ }
+ return out
+}
+function enterMock(){
+ close();mode=MOCK;mockReview=-1;syncRoute();
+ if(!expireMock())render();
+ window.scrollTo(0,0)
+}
+function mockNew(){
+ const prev=state.mock;
+ if(prev&&!prev.end)return;
+ state.mock=drawMock(prev?.ids);
+ mockReview=-1;save();render();window.scrollTo(0,0)
+}
+function mockRecord(paper,i,adjust=false){
+ const id=paper.ids[i],v=paper.v[i],s=paper.scores[i],old=rec(id);
+ if(!mockStarted(paper,i)||s===null)return;
+ const ok=mockSolved(paper,i),self=paper.manual[i];
+ if(adjust&&old?.paper===paper.start){
+  const w=Math.max(0,old.w+Number(!ok)-Number(!old.ok));
+  state.marks[id]={...old,ok,self,w,pending:!ok,wrong:ok?(w?old.wrong:[]):[...v]};
+ }else if(!adjust||!old){
+  state.marks[id]={v:[...v],ok,w:(old?.w||0)+Number(!ok),n:(old?.n||0)+1,self,wrong:ok?(old?.wrong||[]):[...v],pending:!ok,paper:paper.start};
+ }
+ if(!ok)starMistake(id)
+}
+function mockAuto(q,v){
+ if(q.t==='填')return q.a.map((a,i)=>v[i].trim()!==''&&automatic({...q,a:[a]},[v[i]]));
+ return [automatic(q,v)]
+}
+function mockSubmit(timeout=false){
+ const paper=state.mock;if(!paper||paper.end)return;
+ const deadline=paper.start+MOCK_TIME;
+ paper.end=timeout?deadline:Math.min(deadline,Math.max(paper.start,Date.now()));
+ paper.manual=paper.ids.map(()=>false);
+ paper.scores=paper.ids.map((id,i)=>{
+  const q=bank.get(id);
+  if(!mockStarted(paper,i))return 0;
+  if(q.t==='编')return null;
+  return mockAuto(q,paper.v[i]).filter(Boolean).length*mockPart(i).unit
+ });
+ paper.ids.forEach((_,i)=>mockRecord(paper,i));
+ mockReview=-1;save();
+ if(mode===MOCK){close();render();window.scrollTo(0,0)}
+ else{navigation();toast('模考已到时，已自动交卷。进入模考可查看成绩。')}
+}
+function expireMock(){
+ const m=state.mock;
+ if(!m||m.end||mockRemaining(m)>0)return false;
+ mockSubmit(true);return true
+}
+function mockTick(){
+ const m=state.mock;
+ if(!m||m.end||expireMock())return;
+ const left=mockRemaining(m);
+ for(const el of document.querySelectorAll('[data-mock-clock]')){
+  const value=mockTime(1000*Math.ceil(left/1000));
+  if(el.textContent!==value)el.textContent=value;
+  el.classList.toggle('wrong',left<=300000)
+ }
+}
+function mockGrade(i,s){
+ const m=state.mock;
+ if(!m?.end||!mockStarted(m,i)||!Number.isFinite(s)||s<0||s>mockFull(m,i))return;
+ if(!Number.isInteger(i===47?s:s/mockPart(i).unit))return;
+ const wasPending=m.scores[i]===null;
+ m.manual[i]=true;m.scores[i]=s;mockRecord(m,i,!wasPending);save();
+ if(i===47){mockReview=-1;render();window.scrollTo(0,0)}
+ else{render();$('mockGrade')?.scrollIntoView({block:'nearest'})}
+ toast('已更新成绩')
+}
+function mockOpenSubmit(){
+ const m=state.mock;if(!m||m.end)return;
+ const missing=m.ids.map((_,i)=>i).filter(i=>!mockDone(m,i));
+ const flagged=m.flag.filter(Boolean).length;
+ open('确认交卷','<p>已完成 '+mockCount(m)+' / 48 题，标记 '+flagged+' 题。'+(missing.length?'未完成的题目还有 '+missing.length+' 道，未答部分按零分计算。':'所有题目均已填写。')+'</p>'+
+ (missing.length?'<div class="grid examGrid">'+missing.map(i=>btn('mockGo:'+i,num(i+1),'cell')).join('')+'</div>':'')+
+ '<p>交卷后不能修改作答。填空和程序阅读可以复核，编程题对照参考实现自评。</p><div class="row">'+btn('close','继续检查','btn')+btn('mockSubmit','确认交卷','btn red')+'</div>')
+}
+function mockGoto(i){
+ const m=state.mock;
+ if(!m||i<0||i>=m.ids.length)return;
+ if(m.end)mockReview=i;
+ else{m.at=i;save()}
+ render();window.scrollTo(0,0)
+}
+function mockInput(){
+ const m=state.mock;
+ if(!m||m.end||expireMock())return;
+ m.v[m.at]=values();save();mockRefreshSheet()
+}
+function mockChoose(j){
+ const m=state.mock;
+ if(!m||m.end||expireMock())return;
+ const t=mockPart(m.at).t;
+ const picked=(t==='选'?['A','B','C','D']:t==='判'?['正确','错误']:[])[j];if(!picked)return;
+ m.v[m.at]=[picked];save();
+ document.querySelectorAll('.mockChoices button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===j)));
+ mockRefreshSheet()
+}
+function mockKey(e){
+ const m=state.mock,k=e.key;
+ if(!m||(!m.end&&expireMock())||(m.end&&mockReview<0))return;
+ const i=m.end?mockReview:m.at;
+ if(e.target.matches('input,textarea,select')){
+  if(k==='Enter'&&!m.end&&(e.target.tagName==='INPUT'||e.ctrlKey||e.metaKey)){
+   e.preventDefault();
+   const next=[...document.querySelectorAll('.codeinput')].find(el=>el!==e.target&&!el.value.trim());
+   if(next)next.focus();else if(i<47)mockGoto(i+1);else mockOpenSubmit()
+  }
+  return
+ }
+ if(e.ctrlKey||e.metaKey||e.target.closest('pre'))return;
+ if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();mockGoto(i+(k==='ArrowLeft'?-1:1))}
+ else if(!m.end&&/^[a-d1-4]$/i.test(k))mockChoose(/[1-4]/.test(k)?Number(k)-1:'ABCD'.indexOf(k.toUpperCase()))
+ else if(k==='Enter'&&!e.target.closest('button,summary')){
+  e.preventDefault();if(i<47)mockGoto(i+1);else if(m.end)act('mockReport');else mockOpenSubmit()
+ }
+}
+function mockTable(m){
+ const rows=mockParts.map((p,k)=>{
+  const points=m?m.scores.slice(p.start,p.start+p.n).reduce((s,n)=>s+(n||0),0):0;
+  const text=(p.t==='读'?'问答题<span>程序阅读</span>':p.name);
+  const label=m?btn('mockGo:'+p.start,text+svg('right',14),'mockLink'):text;
+  return '<tr><th scope="row"><em>'+cn[k]+'</em>'+label+'</th><td>'+p.n+'</td><td>'+
+  (m?(p.t==='编'&&m.scores[47]===null?'<span class="accent">待自评</span>':points):(p.t==='填'?'每空 ':'每题 ')+p.unit)+'</td><td>'+p.total+'</td></tr>'
+ }).join('');
+ return '<table class="mockTable"><thead><tr><th>题型</th><th>题数</th><th>'+(m?'得分':'计分')+'</th><th>分值</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><th>合计</th><td>48</td><td>'+(m?mockTotal(m):'—')+'</td><td>100</td></tr></tfoot></table>'
+}
+const mockTotal=m=>m.scores.reduce((s,n)=>s+(n||0),0);
+function mockSheet(m){
+ const review=!!m.end;
+ const grid=m.ids.map((id,i)=>{
+  const status=review?(m.scores[i]===null?'wait':!mockStarted(m,i)?'':mockSolved(m,i)?'ok':'bad'):(mockDone(m,i)?'done':mockStarted(m,i)?'some':'');
+  const cur=(review?mockReview:m.at)===i;
+  const label='第 '+(i+1)+' 题，'+({wait:'待自评',ok:'答对',bad:'有错',done:'已答',some:'未答完'}[status]||'未答')+(m.flag[i]?'，已标记':'');
+  return btn('mockGo:'+i,num(i+1),'cell '+status+(cur?' curr':'')+(m.flag[i]?' star':''),'aria-label="'+label+'"'+(cur?' aria-current="step"':''))
+ }).join('');
+ const count=mockCount(m);
+ return '<div class="sideHead row"><h2>答题卡</h2><span>已答 <b>'+count+'</b> / 48</span></div><div class="track"><i style="width:'+count/48*100+'%"></i></div><div class="grid examGrid">'+grid+'</div>'+
+ '<div class="legend">'+(review?'<span class="good"><i></i>答对</span><span class="bad"><i></i>有错</span>':'<span class="good"><i></i>已答</span><span class="some"><i></i>未答完</span>')+'<span><i></i>未答</span><span class="flagged"><i></i>标记</span></div>'+
+ (review?btn('mockReport','查看成绩','btn sheetBottom'):btn('mockCheck','检查并交卷','btn sheetBottom'))
+}
+function mockRefreshSheet(){
+ const m=state.mock;
+ if($('aside'))$('aside').innerHTML=mockSheet(m);
+ if($('mockCount'))$('mockCount').textContent=mockCount(m)+' / 48';
+}
+function mockCover(m){
+ const report=!!m?.end;
+ document.title=(report?'模考成绩':'限时模考')+' · C++ 习题集';
+ $('hero').className='hero mockHero';
+ const pendingCode=report&&m.scores[47]===null;
+ const title=report?(pendingCode?'当前得分':'模考成绩')+' <span class="examScore">'+mockTotal(m)+'</span><small> / 100</small>':'限时模考';
+ const detail=report?(m.end-m.start>=MOCK_TIME?'到时交卷':'已交卷')+'　·　用时 '+mockTime(m.end-m.start)+'　·　已答 '+mockCount(m)+' / 48':'90 分钟　·　48 题　·　满分 100 分';
+ $('hero').innerHTML='<div class="kicker">新题库 · 计算机程序设计基础</div><h1>'+title+'</h1><div class="mockMeta">'+detail+'</div>';
+ let right='';
+ if(!report){
+  right='<h2>考前须知</h2><p>仅从新库随机抽取，题目不重复。90 分钟到时自动交卷，刷新或暂离仍继续计时。</p>'+
+  '<p>交卷前可以改答案、标记和跳题。填空共 12 空，逐空计分。编程题交卷后对照代码自评。</p>'+
+  btn('mockNew','开始模考'+svg('next',17),'btn red mockPrimary');
+ }else{
+  const wrong=m.ids.map((_,i)=>i).filter(i=>mockStarted(m,i)&&m.scores[i]!==null&&!mockSolved(m,i));
+  const missed=m.ids.findIndex((_,i)=>!mockDone(m,i));
+  const flagged=m.flag.indexOf(true);
+  right='<h2>试卷复盘</h2><div class="mockDate">'+mockDate(m.end)+'</div>'+
+  (pendingCode?'<p>编程题待自评，当前分数暂未计入这 10 分。</p>'+btn('mockGo:47','评阅编程题'+svg('next',16),'btn red mockPrimary'):'')+
+  '<div class="reviewLinks">'+btn('mockGo:0','逐题看详解'+svg('right',15))+
+  (wrong.length?btn('mockGo:'+wrong[0],'查看错题 · '+wrong.length+svg('right',15)):'')+
+  (missed>=0?btn('mockGo:'+missed,'未完成 · '+(48-mockCount(m))+svg('right',15)):'')+
+  (flagged>=0?btn('mockGo:'+flagged,'已标记 · '+m.flag.filter(Boolean).length+svg('right',15)):'')+
+  '</div><p>答错自动收藏并记入错题本。未作答的题计零分，不记入错题本。</p>'+
+  btn('mockAgain','再考一套'+svg('next',16),'btn mockPrimary'+(pendingCode?'':' red'));
+ }
+ $('body').innerHTML='<div class="layout mockCover"><article><h2>'+(report?'分项成绩':'试卷结构')+'</h2>'+mockTable(report?m:null)+
+ '<p class="examFoot">'+(report?'点击题型可逐题复核。填空和程序阅读支持改判。':'按 2026 秋模拟卷组卷。填空抽取 6 道单空、3 道双空，每空按 2.5 分计。')+'</p></article><aside>'+right+'</aside></div>'
+}
+function mockReviewBox(m,i,q){
+ const full=mockFull(m,i),s=m.scores[i];
+ const desc=s===null?'待自评':!mockStarted(m,i)?'未作答':mockSolved(m,i)?'回答正确':s>0?'部分得分':'回答错误';
+ const control=q.t==='填'||q.t==='读'||q.t==='编';
+ const intro='<div class="resultBand"><b class="'+(s===null?'accent':mockSolved(m,i)?'right':'wrong')+'">'+desc+'</b><span>'+(s===null?'—':s)+' / '+full+' 分</span></div>';
+ const choices='选判'.includes(q.t);
+ let body=choices?choice(q,{v:m.v[i]}):'<h3 class="ownTitle">你的作答</h3>'+
+  (q.t==='编'&&mockStarted(m,i)?codeblock(m.v[i][0]):'<div class="answerText ownAnswer">'+m.v[i].map((v,k)=>(q.a.length>1?num(k+1)+'　':'')+esc(v||'未填')).join('\n')+'</div>');
+ if(q.t==='填'&&q.a.length>1&&!m.manual[i]){
+  body+='<div class="blankResult">'+mockAuto(q,m.v[i]).map((ok,k)=>'<span class="'+(ok?'right':'wrong')+'">第 '+(k+1)+' 空 '+(ok?'✓':'×')+'</span>').join('')+'</div>'
+ }
+ body+=intro+answer(q,{v:m.v[i],ok:mockSolved(m,i),exam:true});
+ if(control&&mockStarted(m,i)){
+  const program=q.t==='编',step=program?1:mockPart(i).unit;
+  const bounds=Array.from({length:full/step+1},(_,k)=>'<option value="'+k*step+'"'+(s===k*step?' selected':'')+'>'+k*step+' 分</option>').join('');
+  const prompt=program?'编程自评':'复核得分';
+  body+='<div id="mockGrade"><label for="examPoints">'+prompt+'</label><select id="examPoints">'+(s===null?'<option value="" selected disabled>选择分数</option>':'')+bounds+'</select>'+btn('mockGrade','确认分数','btn')+'<small>'+(program?'请对照参考实现评估正确性，满分 10 分。':'等价写法可调整得分。')+'</small></div>'
+ }
+ return body
+}
+function mockRender(){
+ const m=state.mock,taking=!!m&&!m.end;
+ if(!m||(!taking&&mockReview<0)){mockCover(m);return}
+ const i=taking?m.at:mockReview,q=mockQuestion(m,i),part=mockPart(i),object='选判'.includes(q.t),marked=m.flag[i];
+ const qsTitle=part.t==='读'?'问答 · 程序阅读':part.name;
+ document.title=(taking?'限时模考':'试卷复盘')+' · '+(i+1)+' / 48 · C++ 习题集';
+ if(taking){
+  if(mockRemaining(m)<=0){mockSubmit(true);return}
+  $('examBar').innerHTML=btn('mockLeave','暂离','quiet')+'<span class="timeLabel">剩余时间</span><time data-mock-clock role="timer" aria-label="剩余时间"></time>'+btn('mockCheck','交卷','btn red');
+  mockTick()
+ }
+ $('hero').className='hero mockCondensed';
+ $('hero').innerHTML='<div class="kicker">'+(taking?'限时模考':'试卷复盘')+' · 新题库</div><h1>'+cn[mockParts.indexOf(part)]+'、'+qsTitle+'</h1>'+
+  '<div class="mockSections">'+mockParts.map((p,k)=>btn('mockGo:'+p.start,({选:'单选',填:'填空',判:'判断',读:'问答',编:'编程'})[p.t],p===part?'here':'',p===part?'aria-current="true"':'')).join('')+'</div>';
+ const actions=taking?btn('mockFlag',svg('book',16,marked)+(marked?'已标记':'标记'),marked?'flagOn':'','aria-pressed="'+marked+'"'):btn('mockReport','成绩单','action');
+ const stem='<div class="stem">'+blocks(q.b)+figBody(q)+'</div>';
+ const top='<div class="qtop"><div class="num"><strong>'+num(i+1)+'</strong><em>/</em>48<i class="pipe"></i><span class="type">'+mockFull(m,i)+' 分</span></div><div class="row">'+actions+btn('mockSheet',svg('card',16)+'答题卡','mobile')+'</div></div>';
+ let content='';
+ if(taking){
+  if(object){
+   content='<div class="options mockChoices">'+(q.t==='判'?['正确','错误']:['A','B','C','D']).map((v,j)=>btn('mockChoose:'+j,'<span class="letter">'+String.fromCharCode(65+j)+'</span><div class="optText">'+(q.t==='判'?v:blocks(q.o[j],true))+'</div>','option','aria-pressed="'+(m.v[i][0]===v)+'"')).join('')+'</div>'
+  }else content=textInput(q,null,m.v[i]);
+ }else content=mockReviewBox(m,i,q);
+ const last=i===47,hasMore=last&&!taking?'mockReport':last?'mockCheck':'mockGo:'+(i+1);
+ const nextWrong=!taking?m.ids.findIndex((_,j)=>j>i&&mockStarted(m,j)&&m.scores[j]!==null&&!mockSolved(m,j)):-1;
+ const mid=taking?'<span class="examProgress" id="mockCount">'+mockCount(m)+' / 48</span>':nextWrong>=0?btn('mockGo:'+nextWrong,'下一错题','quiet'):'';
+ const nav='<div class="navRow">'+btn('mockGo:'+(i-1),svg('prev',16)+'上一题','btn',i?'':'disabled')+mid+btn(hasMore,(last?taking?'交卷':'成绩单':'下一题')+svg('next',16),'btn red')+'</div>';
+ $('body').innerHTML='<div class="layout mockLayout"><article>'+top+(taking?'':'<div class="locator">'+esc(q.key)+'　'+esc(ch[q.c])+(marked?'　·　已标记':'')+'</div>')+stem+content+nav+
+ (taking?'<div class="keytips">'+(object?'<span><kbd>A</kbd>–<kbd>'+(q.t==='判'?'B':'D')+'</kbd> 选择或改答</span>':'')+'<span><kbd>←</kbd><kbd>→</kbd> 切题</span><span>本机自动保存</span></div>':'')+'</article><aside id="aside">'+mockSheet(m)+'</aside></div>'
+}
+function mockAct(a,k){
+ if(a==='mock'){enterMock();return}
+ if(mode!==MOCK||expireMock())return;
+ const m=state.mock;
+ switch(a){
+  case 'mockNew':mockNew();break;
+  case 'mockAgain':open('再考一套','<p>上一套的成绩单和答卷将被新试卷替换，错题、收藏和练习记录会保留。新试卷仍然只抽新库。</p><div class="row">'+btn('close','保留本卷','btn')+btn('mockNew','开始新试卷','btn red')+'</div>');break;
+  case 'mockGo':mockGoto(k);break;
+  case 'mockSheet':open('题目导航',mockSheet(m));break;
+  case 'mockChoose':mockChoose(k);break;
+  case 'mockFlag':m.flag[m.at]=!m.flag[m.at];save();render();break;
+  case 'mockLeave':open('暂离模考','<p>作答已保存在当前浏览器。暂离后倒计时继续，回到「模考」即可接着答题。时间到后自动交卷。</p><div class="row">'+btn('close','继续答题','btn')+btn('mockExit','暂离模考','btn red')+'</div>');break;
+  case 'mockExit':mode=0;start(state.at[state.c],true);window.scrollTo(0,0);break;
+  case 'mockCheck':mockOpenSubmit();break;
+  case 'mockSubmit':mockSubmit();break;
+  case 'mockReport':mockReview=-1;render();window.scrollTo(0,0);break;
+  case 'mockGrade':{const val=$('examPoints').value;if(!val)return toast('请先选择分数');mockGrade(mockReview,Number(val));break}
+ }
+}
+
 // Each book keeps its own position and filters. Marks, drafts and stars share the same question IDs.
 function readView(obj){
  const c=Number.isInteger(obj.c)&&obj.c>=SPECIAL&&obj.c<ch.length?obj.c:0;
@@ -141,12 +440,13 @@ function showBook(special){
 }
 const specialRoutes=['#special','#special-new'];
 function syncRoute(){
- const hash=state.c===SPECIAL?(state.newOnly?'#special-new':'#special'):'';
- if(location.hash!==hash&&(!location.hash||specialRoutes.includes(location.hash))){
+ const hash=mode===MOCK?'#mock':state.c===SPECIAL?(state.newOnly?'#special-new':'#special'):'';
+ if(location.hash!==hash&&(!location.hash||location.hash==='#mock'||specialRoutes.includes(location.hash))){
   try{history.replaceState(null,'',location.href.split('#')[0]+hash)}catch{}
  }
 }
 function openRoute(){
+ if(location.hash==='#mock'){enterMock();return}
  if(specialRoutes.includes(location.hash)){
   bookView(true);
   if(location.hash==='#special-new'&&!state.newOnly){
@@ -164,13 +464,13 @@ function toggleNewOnly(){
 function sane(obj){
  obj=migrateOld(obj);
  if(!obj||obj.version!==1||!obj.marks||!Array.isArray(obj.star))throw Error();
- const out=base();out.star=[...new Set(obj.star.filter(id=>bank.has(id)))];
+ const out=base();out.mock=cleanMock(obj.mock);out.star=[...new Set(obj.star.filter(id=>bank.has(id)))];
  out.newOnly=obj.newOnly===true;
  for(const q of qs){
   let id=q.id,m=obj.marks[id];
   if(m){
    if(![true,false].includes(m.ok)||!Array.isArray(m.v)||m.v.some(x=>typeof x!=='string')||!Number.isSafeInteger(m.w)||m.w<0||!Number.isSafeInteger(m.n)||m.n<1)throw Error();
-   out.marks[id]={ok:m.ok,v:m.v,w:m.w,n:m.n,pending:!!m.pending,wrong:Array.isArray(m.wrong)?m.wrong.map(String):[],self:!!m.self,carried:!!(m.carried||q.revised&&!m.self&&automatic(q,m.v)!==m.ok)};
+   out.marks[id]={paper:Number.isSafeInteger(m.paper)?m.paper:undefined,ok:m.ok,v:m.v,w:m.w,n:m.n,pending:!!m.pending,wrong:Array.isArray(m.wrong)?m.wrong.map(String):[],self:!!m.self,carried:!!(m.carried||q.revised&&!m.self&&automatic(q,m.v)!==m.ok)};
   }
   if(!obj.wrongStars&&m?.pending&&!out.star.includes(id))out.star.push(id);
   if(Array.isArray(obj.draft?.[id]))out.draft[id]=obj.draft[id].map(String);
@@ -236,11 +536,30 @@ function open(title,html){
 function navigation(){
  const w=Object.values(state.marks).filter(m=>m.pending).length;
  const active=mode?mode:state.c===SPECIAL?SPECIAL:0;
- const tabs=[[0,'刷题'],[SPECIAL,'专项<span>题集</span>'],[1,'错题本'+(w?'<sup>'+w+'</sup>':'')],[2,'收藏夹']];
- $('nav').innerHTML=tabs.map(([i,label])=>btn(i===SPECIAL?'special':'mode:'+i,label,active===i?'on':'',
+ const tabs=[[0,'刷题'],[SPECIAL,'专项<span>题集</span>'],[MOCK,'模考'],[1,'错题本<sup></sup>'],[2,'收藏夹']];
+ if(!$('nav').children.length){
+ $('nav').innerHTML=tabs.map(([i,label])=>btn(i===SPECIAL?'special':i===MOCK?'mock':'mode:'+i,label,active===i?'on':'',
   (active===i?'aria-current="page" ':'')+(i===SPECIAL?'aria-label="专项题集" title="'+specialTitle+'"':''))).join('');
  $('tools').innerHTML=btn('search',svg('search',20)+'<span>搜题</span>','','aria-label="搜索题库" title="搜索题库 (⌘K)"')+'<i></i>'+icon('settings','gear','设置与备份','',21);
  $('closer').innerHTML=svg('close');
+ }
+ const taking=mode===MOCK&&state.mock&&!state.mock.end;
+ document.body.classList.toggle('sitting',!!taking);
+ $('examBar').hidden=!taking;
+ $('mainGlass').hidden=!!taking;
+ if(!taking)$('examBar').innerHTML='';
+ document.body.classList.toggle('reviewing',mode===MOCK&&!!state.mock?.end&&mockReview>=0);
+ for(const [i,button] of Array.from($('nav').children).entries()){
+  const current=tabs[i][0]===active;
+  button.classList.toggle('on',current);
+  if(current)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+  if(tabs[i][0]===MOCK){
+   const openPaper=!!state.mock&&!state.mock.end;
+   button.classList.toggle('running',openPaper);
+   button.title=openPaper?'继续模考，倒计时仍在进行':'新库限时模考'
+  }
+ }
+ const counter=$('nav').querySelector('sup');counter.textContent=w||'';counter.hidden=!w;
 }
 function heading(){
  let c=state.c,h=mode===1?'错题本':mode===2?'收藏夹':chapterName(c);
@@ -251,7 +570,7 @@ function heading(){
  $('hero').className='hero'+(h.length>=6?' long':'')+(special?' special':'');
  $('hero').innerHTML='<div class="kicker">'+kicker+'</div><h1>'+(mode?h:btn('chapter',h+svg('down',21),'','title="切换章节" aria-label="'+h+'，切换章节"'))+'</h1><div class="filters">'+
  (mode?'<span class="muted">'+(mode===1?'待复习 '+Object.values(state.marks).filter(m=>m.pending).length+' 题':'已收藏 '+state.star.length+' 题')+'</span><i class="pipe"></i>'+btn('shuffle',svg('shuffle',17)+'乱序重练')+(mode===1?'<i class="pipe"></i>'+btn('history','历史错题'):''):
- btn('order',svg(state.order===1?'shuffle':'list',17)+orders[state.order]+svg('down',14))+'<i class="pipe"></i>'+btn('type',(types[state.t]||'全部题型')+svg('down',14))+'<i class="pipe"></i>'+scope+btn('coverage','模拟卷','examLink'))+'</div>'
+ btn('order',svg(state.order===1?'shuffle':'list',17)+orders[state.order]+svg('down',14))+'<i class="pipe"></i>'+btn('type',(types[state.t]||'全部题型')+svg('down',14))+'<i class="pipe"></i>'+scope+btn('coverage','原卷对照','examLink'))+'</div>'
 }
 function palette(){
  let correct=0,wrong=0;
@@ -296,8 +615,8 @@ function choice(q,res){
  return btn('choose:'+i,'<span class="letter">'+String.fromCharCode(i+65)+'</span><div class="optText">'+label+'</div>'+(status?'<span class="check">'+svg(status==='yes'?'ok':'close',22)+'</span>':''),'option '+status,res?'disabled':'')
  }).join('')+'</div>';
 }
-function textInput(q,res){
- let vals=res?.v||state.draft[q.id]||[],dis=res?' disabled':'';
+function textInput(q,res,draft=state.draft[q.id]){
+ let vals=res?.v||draft||[],dis=res?' disabled':'';
  return '<div class="textAnswer">'+(q.t==='填'?q.a.map((a,i)=>'<label><span>'+num(i+1)+'</span><input type="text" class="codeinput" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="第 '+(i+1)+' 空" placeholder="填写答案" value="'+esc(vals[i]||'')+'"'+dis+'></label>').join(''):'<textarea class="codeinput" autocapitalize="off" spellcheck="false" aria-label="作答区" rows="'+(q.t==='编'?10:3)+'" placeholder="'+(q.t==='读'?'写出程序运行结果':'在这里写下你的 C++ 代码，或在本地 IDE 中练习')+'"'+dis+'>'+esc(vals[0]||'')+'</textarea>')+'</div>'
 }
 function explanation(q,res){
@@ -317,7 +636,8 @@ function explanation(q,res){
   (lead?'<p>'+inline(lead)+'</p>':'')+(parts?'<ol>'+parts+'</ol>':'')+'</details>'
 }
 async function copyProgram(){
- const q=curr();if(q?.t!=='编'||!currentResult())return;
+ const reviewing=mode===MOCK&&state.mock?.end&&mockReview>=0;
+ const q=reviewing?mockQuestion(state.mock,mockReview):curr();if(q?.t!=='编'||(!reviewing&&!currentResult()))return;
  try{await navigator.clipboard.writeText(q.a[0]);toast('已复制参考代码')}
  catch{
   const pre=document.querySelector('#answer .snip pre');if(!pre)return;
@@ -328,8 +648,8 @@ async function copyProgram(){
 function answer(q,res){
  if(!res)return '';
  const peek=res.peek,objective='选判'.includes(q.t);
- let result=peek?'查看答案':res.ok?'回答正确':'回答错误',tone=peek?'':res.ok?'right':'wrong';
- let a='<div id="answer" class="feedback" role="status"><div class="row"><h3 class="'+tone+'">'+(peek?'':svg(res.ok?'ok':'close'))+result+'</h3>'+
+ let result=res.exam?'参考与详解':peek?'查看答案':res.ok?'回答正确':'回答错误',tone=peek||res.exam?'':res.ok?'right':'wrong';
+ let a='<div id="answer" class="feedback" role="status"><div class="row"><h3 class="'+tone+'">'+(peek||res.exam?'':svg(res.ok?'ok':'close'))+result+'</h3>'+
  (objective?'<span>'+(q.revised?'订正答案':q.c<10?'主库答案':'参考答案')+'　<b class="right">'+esc(q.a[0])+'</b></span>':'<span class="muted">'+(q.t==='编'?'参考实现':'参考答案')+'</span>')+'</div>';
  if(q.t==='编'){
   a+=explanation(q,res)+'<div class="row impl"><span>C++17</span>'+btn('copyProgram','复制代码','action')+'</div>'+codeblock(q.a[0]);
@@ -340,6 +660,7 @@ function answer(q,res){
  if(q.e&&q.t!=='编'&&!q.revised)a+='<details class="original"><summary>原题库备注</summary><p class="reason">'+inline(q.e)+'</p></details>';
  if(q.edited)a+='<div class="source">已校订题面</div>';
  if(q.old)a+='<div class="source"><span class="accent">已订正</span>　原答案　'+esc(q.old)+'</div>';
+ if(res.exam)return a+'</div>'+(q.t==='编'?'':explanation(q,res));
  if(!peek){
   if(res.ok&&rec(q.id)?.wrong?.some(Boolean)){
    a+='<details class="oldAnswer"><summary>上次错答</summary><div class="answerText">'+esc(rec(q.id).wrong.join('　'))+'</div></details>';
@@ -360,7 +681,9 @@ function navRow(q,res){
 }
 function render(){
  document.documentElement.style.setProperty('--fs',state.size);
- navigation();heading();
+ navigation();
+ if(mode===MOCK){mockRender();return}
+ heading();
  if(ended||!ids.length){empty();return}
  let q=curr(),res=currentResult(),sel='选判'.includes(q.t),m=rec(q.id);
  document.title=(!mode&&state.c===SPECIAL?'专项题集':chapterName(q.c))+' · '+(index+1)+' / '+ids.length+' · C++ 习题集';
@@ -394,8 +717,9 @@ function commit(ok,v,self=false,old=rec(ids[index])){
 function reveal(){
  let el=$('answer');if(!el)return;
  let a=el.getBoundingClientRect(),b=document.querySelector('.navRow').getBoundingClientRect();
- if(a.top<0||b.bottom>innerHeight-10){
-  window.scrollBy(0,Math.min(a.top-28,b.bottom-innerHeight+26))
+ const top=document.querySelector('header').offsetHeight+12;
+ if(a.top<top||b.bottom>innerHeight-10){
+  window.scrollBy(0,a.top<top?a.top-top:Math.min(a.top-top,b.bottom-innerHeight+26))
  }
 }
 function override(){
@@ -470,7 +794,7 @@ function searchBox(history=false){
  $('query').oninput=find;find();$('query').focus()
 }
 function settings(){
- open('设置与备份','<h3>题目字号</h3><div class="row">'+[.9,1,1.14,1.28].map((s,i)=>btn('size:'+s,['稍小','标准','大号','特大'][i],'btn'+(state.size===s?' chosen':''))).join('')+'</div><h3>学习记录</h3><p>全书已答 '+Object.keys(state.marks).length+' / '+qs.length+' 题，已收藏 '+state.star.length+' 题。进度、错题和收藏只保存在当前浏览器中。换设备或从离线版迁移时，请先在原版本导出记录，再在这里恢复备份。</p><div class="row">'+btn('export','导出记录','btn')+btn('import','恢复备份','btn')+'</div><h3>练习方式</h3><p>选择题和判断题点击即判。填空、程序阅读按文本比对，等价写法可自行改判。编程练习对照参考实现自评，不执行代码。查看答案不会算作答错。答错会同时记入错题本和收藏夹。复习答对后仍保留收藏，可点书签取消。</p><p>按 A–D 或 1–4 选择，方向键切题，Enter 查看答案或进入下一题。多行作答时按 ⌘ / Ctrl + Enter 提交。</p><h3>合并与来源</h3><p>新库优先。主库来自《题库记录.json》，1,354 条合并为 1,306 道，分 10 章。旧网站仅在后面补入 763 道，共 2,069 道。相同题目沿用新库选项顺序。已订正的题目按修订答案判分，原答案在题后列出。题号旁的 ＋ 可查看合并前编号，搜索支持原编号。</p><p>兼容原网站和合并版导出的练习备份。恢复时会替换当前浏览器内的练习记录。主库的部分答案与原网站存在差异，题后有说明，也可以手动改判。提交或查看答案后可读详解，点击详解标题可收起。编程题可复制参考代码，原图保留作对照。</p><div class="row">'+btn('corrections','订正与答疑','btn')+btn('coverage','模拟卷对照','btn')+'</div><p class="note">西文优先使用 Palatino，中文使用思源宋体子集，代码使用 Menlo 等等宽字体。</p>')
+ open('设置与备份','<h3>题目字号</h3><div class="row">'+[.9,1,1.14,1.28].map((s,i)=>btn('size:'+s,['稍小','标准','大号','特大'][i],'btn'+(state.size===s?' chosen':''))).join('')+'</div><h3>学习记录</h3><p>全书已答 '+Object.keys(state.marks).length+' / '+qs.length+' 题，已收藏 '+state.star.length+' 题。进度、错题和收藏只保存在当前浏览器中。换设备或从离线版迁移时，请先在原版本导出记录，再在这里恢复备份。</p><div class="row">'+btn('export','导出记录','btn')+btn('import','恢复备份','btn')+'</div><h3>练习方式</h3><p>日常练习中，选择题和判断题点击即判。模考只抽新库，交卷后统一评阅。填空、程序阅读按文本比对，等价写法可自行改判。编程练习对照参考实现自评，不执行代码。查看答案不会算作答错。答错会同时记入错题本和收藏夹。复习答对后仍保留收藏，可点书签取消。</p><p>按 A–D 或 1–4 选择，方向键切题，Enter 查看答案或进入下一题。多行作答时按 ⌘ / Ctrl + Enter 提交。</p><h3>合并与来源</h3><p>新库优先。主库来自《题库记录.json》，1,354 条合并为 1,306 道，分 10 章。旧网站仅在后面补入 763 道，共 2,069 道。相同题目沿用新库选项顺序。已订正的题目按修订答案判分，原答案在题后列出。题号旁的 ＋ 可查看合并前编号，搜索支持原编号。</p><p>兼容原网站和合并版导出的练习备份。恢复时会替换当前浏览器内的练习记录。主库的部分答案与原网站存在差异，题后有说明，也可以手动改判。提交或查看答案后可读详解，点击详解标题可收起。编程题可复制参考代码，原图保留作对照。</p><div class="row">'+btn('corrections','订正与答疑','btn')+btn('coverage','模拟卷对照','btn')+'</div><p class="note">西文优先使用 Palatino，中文使用思源宋体子集，代码使用 Menlo 等等宽字体。</p>')
 }
 function exportData(){
  const url=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'})),a=document.createElement('a');
@@ -481,14 +805,15 @@ $('upload').addEventListener('change',async e=>{
  try{
   if(f.size>15e6)throw Error();
   restore=sane(JSON.parse(await f.text()));
-  open('确认恢复','<p>备份中有 '+Object.keys(restore.marks).length+' 条答题记录、'+restore.star.length+' 道收藏题。恢复后会替换这个浏览器里现有的学习记录。</p><div class="row">'+btn('export','先导出现有记录','btn')+btn('restore','确认恢复','btn red')+'</div>')
+  open('确认恢复','<p>备份中有 '+Object.keys(restore.marks).length+' 条答题记录、'+restore.star.length+' 道收藏题。恢复会替换当前浏览器里的练习记录和模考试卷。</p><div class="row">'+btn('export','先导出现有记录','btn')+btn('restore','确认恢复','btn red')+'</div>')
  }catch{restore=null;open('无法读取备份','<p>请选择本习题集导出的 JSON 文件。现有记录没有变化。</p>'+btn('settings','返回设置','btn'))}
 });
-document.addEventListener('input',e=>{if(e.target.matches('.codeinput')){state.draft[ids[index]]=values();save()}});
+document.addEventListener('input',e=>{if(e.target.matches('.codeinput')){if(mode===MOCK){mockInput();return}state.draft[ids[index]]=values();save()}});
 d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}});
 function act(cmd){
  const [a,arg]=cmd.split(':'),k=Number(arg);
  if(d.open&&!['page','size','export','import','more','settings'].includes(a))close();
+ if(a.startsWith('mock')){mockAct(a,k);return}
  switch(a){
  case 'mode':switchMode(k);break;
  case 'special':if(!mode&&state.c===SPECIAL&&!ended)act('type');else showBook(true);break;
@@ -500,7 +825,7 @@ function act(cmd){
  case 'size':state.size=k;save();render();settings();break;
  case 'export':exportData();break;
  case 'import':$('upload').click();break;
- case 'restore':if(restore){state=restore;mode=0;start(null,true);restore=null;toast('备份已恢复')}break;
+ case 'restore':if(restore){state=restore;mode=0;start(null,true);expireMock();restore=null;toast('备份已恢复')}break;
  case 'corrections':bookView(false);mode=0;state.c=-1;state.t='';selectOrder(3);break;
  case 'search':case 'history':searchBox(a==='history');break;
  case 'target':target(k);break;
@@ -550,7 +875,9 @@ function act(cmd){
 document.addEventListener('click',e=>{let b=e.target.closest('button[data-act]');if(b&&!b.disabled)act(b.dataset.act)});
 document.addEventListener('keydown',e=>{
  if(d.open||e.isComposing||e.altKey||e.repeat)return;
+ if(mode===MOCK&&state.mock&&!state.mock.end){mockKey(e);return}
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();searchBox();return}
+ if(mode===MOCK){mockKey(e);return}
  if(!ids.length||ended)return;
  const q=curr(),key=e.key;
  if(e.target.matches('textarea,input')){
@@ -571,6 +898,298 @@ document.addEventListener('keydown',e=>{
  }
 });
 window.addEventListener('hashchange',()=>{
- if(specialRoutes.includes(location.hash)||!location.hash){close();openRoute();window.scrollTo(0,0)}
+ if(location.hash==='#mock'||specialRoutes.includes(location.hash)||!location.hash){close();openRoute();window.scrollTo(0,0)}
 });
 openRoute();
+// Keep a paper opened in another tab from being replaced by stale practice data.
+window.addEventListener('storage',e=>{
+ if(e.key!==KEY||!e.newValue)return;
+ try{
+  const next=sane(JSON.parse(e.newValue)),before=state.mock;
+  if(!next.mock&&!before)return;
+  const changed=JSON.stringify(before)!==JSON.stringify(next.mock);
+  state.mock=next.mock;state.marks=next.marks;state.star=next.star;
+  if(mode===MOCK&&changed){
+   if(before?.start!==next.mock?.start||before?.end!==next.mock?.end)mockReview=-1;
+   close();render()
+  }else if(mode!==MOCK)navigation()
+ }catch{}
+});
+mockTick();
+setInterval(mockTick,1000);
+window.addEventListener('pageshow',mockTick);
+document.addEventListener('visibilitychange',mockTick);
+
+;/* Optical surfaces and interaction. No remote shaders, image assets or libraries. */
+(() => {
+  'use strict';
+  const $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s));
+  const motion=matchMedia('(prefers-reduced-motion: reduce)');
+  const root=document.documentElement;
+  const fine=matchMedia('(any-hover: hover) and (any-pointer: fine)');
+  const ease='cubic-bezier(.19,.83,.24,1)';
+  const start=(el,keys,ms=420,wait=0)=>{
+    if(!el||motion.matches||!el.animate)return;
+    return el.animate(keys,{duration:ms,easing:ease,delay:wait,fill:'backwards'});
+  };
+
+  // Encode a rounded glass edge as a normal map. The interior has no distortion.
+  // Only the narrow navigation and playback surfaces need a live backdrop sample.
+  const ns='http://www.w3.org/2000/svg';
+  function lensStrip(el,id){
+    if(!window.SVGFEDisplacementMapElement||!window.ResizeObserver||
+       !CSS.supports('backdrop-filter','url("#x") blur(4px)')||!window.chrome)return;
+    const svg=document.createElementNS(ns,'svg');
+    svg.setAttribute('width',0);svg.setAttribute('height',0);
+    svg.style.cssText='position:absolute;pointer-events:none;overflow:hidden';
+    svg.setAttribute('aria-hidden','true');
+    svg.innerHTML='<defs><filter id="bend-'+id+'" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
+      '<feImage result="normal" preserveAspectRatio="none"/><feDisplacementMap in="SourceGraphic" in2="normal" scale="28" xChannelSelector="R" yChannelSelector="G"/></filter></defs>';
+    document.body.append(svg);
+    const texture=svg.querySelector('feImage');
+    const c=document.createElement('canvas'),ctx=c.getContext('2d');
+    if(!ctx)return;
+    function rebuild(){
+      const w=el.offsetWidth,h=el.offsetHeight;
+      if(w<2||h<2||w===c.width&&h===c.height)return;
+      c.width=w;c.height=h;
+      const data=ctx.createImageData(w,h), r=h*.5;
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const u=x+.5,v=y+.5;
+        const nx=u-Math.min(w-r,Math.max(r,u)),ny=v-r;
+        const len=Math.hypot(nx,ny)||1;
+        const a=Math.max(0,Math.min(1,(len-.5*r)/(.5*r)));
+        const amount=(a*a*(3-2*a))*108/len;
+        const n=(x+y*w)*4;
+        data.data[n]=128-nx*amount;data.data[n+1]=128-ny*amount;
+        data.data[n+2]=128;data.data[n+3]=255;
+      }
+      ctx.putImageData(data,0,0);
+      texture.setAttribute('href',c.toDataURL());
+      el.style.setProperty('--rays','url("#bend-'+id+'")');
+    }
+    new ResizeObserver(rebuild).observe(el);
+  }
+  all('.navigation,.instrument,.readerbar nav.liquid').forEach(lensStrip);
+  // Follow the light source smoothly. Drawing stops when the reflection settles.
+  all('.liquid,.drop').forEach(el=>{
+    let x=.26,y=.04,tx=x,ty=y,frame=0;
+    function render(){
+      frame=0;x+=.22*(tx-x);y+=.22*(ty-y);
+      el.style.setProperty('--mx',(x*100).toFixed(2)+'%');
+      el.style.setProperty('--my',(y*100).toFixed(2)+'%');
+      if(Math.abs(x-tx)+Math.abs(y-ty)>.002&&!motion.matches)frame=requestAnimationFrame(render);
+    }
+    function track(u,v){
+      tx=u;ty=v;
+      if(!frame&&!motion.matches)frame=requestAnimationFrame(render);
+    }
+    el.addEventListener('pointermove',e=>{
+      if(!fine.matches||motion.matches)return;
+      const box=el.getBoundingClientRect();
+      track((e.clientX-box.left)/box.width,(e.clientY-box.top)/box.height);
+    });
+    el.addEventListener('pointerleave',()=>track(.26,.04));
+  });
+
+  // A critically damped translation with a softer, coupled width response.
+  // The selection stretches during travel and retains its velocity on reversal.
+  function tracker(group){
+    const shade=document.createElement('i');
+    shade.className='meniscus';shade.setAttribute('aria-hidden','true');
+    group.prepend(shade);
+    const links=group.matches('.resources,.social'), toggle=group.matches('.order');
+    const reader=true;
+    let cursor=null,focus=null,active=null,frame=0,last=0,showing=false;
+    const state=[0,0,0,0],delta=[0,0,0,0],goal=[0,0,0,0];
+    function paint(){
+      const [x,y,w,h]=state;
+      const stretch=motion.matches?0:Math.min(Math.abs(delta[0])/2100,.18);
+      shade.style.width=Math.max(1,w)+'px';shade.style.height=Math.max(1,h)+'px';
+      shade.style.transform='translate3d('+(x-w/2)+'px,'+(y-h/2)+'px,0) scale('+(1+stretch)+','+(1-.43*stretch)+')';
+    }
+    function advance(now){
+      const elapsed=Math.max(.001,((now-last)||16.67)/1000);
+      const dt=Math.min(.031,elapsed);
+      last=now;frame=0;
+      let drift=0;
+      for(let i=0;i<4;i++){
+        const d=goal[i]-state[i];
+        if(reader){
+          // Use the elapsed time even when glass compositing skips frames.
+          // Exact critically damped motion keeps velocity through reversals.
+          const rate=i<2?26:30,decay=Math.exp(-rate*elapsed);
+          const travel=(delta[i]-rate*d)*elapsed;
+          state[i]=goal[i]+(travel-d)*decay;
+          delta[i]=(delta[i]-rate*travel)*decay;
+        }else{
+          const k=i<2?355:452,b=i<2?29:31;
+          delta[i]+=(k*d-b*delta[i])*dt;
+          state[i]+=delta[i]*dt;
+        }
+        drift+=Math.abs(d)+Math.abs(delta[i])*.05;
+      }
+      paint();
+      if(drift>.09&&!motion.matches)frame=requestAnimationFrame(advance);
+      else {state.splice(0,4,...goal);delta.fill(0);paint()}
+    }
+    function update(snap=false){
+      const next=toggle?group.querySelector('[aria-pressed=true]'):
+        cursor||focus||group.querySelector('[aria-current]');
+      if(!next||!next.getClientRects().length){
+        shade.style.opacity='0';showing=false;shade.removeAttribute('data-on');active=null;return;
+      }
+      const base=group.getBoundingClientRect(), b=next.getBoundingClientRect();
+      const pad=links?Math.min(10,innerWidth*.024):0;
+      goal[0]=b.left+b.width*.5-base.left;goal[1]=b.top+b.height*.5-base.top;
+      goal[2]=b.width+pad*2;goal[3]=b.height+(links?2:0);
+      if(snap||!showing||motion.matches){
+        delta.fill(0);state.splice(0,4,...goal);
+        if(!motion.matches&&!reader){state[2]*=.78;state[3]*=.86}
+        paint();
+      }
+      active=next;showing=true;
+      shade.style.opacity='1';shade.dataset.on=next.id||next.hash||'';
+      if(!snap&&!motion.matches&&!frame){last=performance.now();frame=requestAnimationFrame(advance)}
+    }
+    group.querySelectorAll('a,button').forEach(el=>{
+      el.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch'){cursor=el;update()}});
+      el.addEventListener('pointerdown',()=>{cursor=el;update()});
+      el.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){cursor=null;update()}});
+      el.addEventListener('focus',()=>{if(el.matches(':focus-visible')){if(reader)cursor=null;focus=el;update()}});
+      el.addEventListener('blur',()=>{focus=null;update()});
+    });
+    group.addEventListener('pointerleave',()=>{cursor=null;update()});
+    group.addEventListener('pointercancel',()=>{cursor=null;update()});
+    if(!links){
+      new MutationObserver(changes=>{
+        if(changes.some(c=>c.oldValue!==c.target.getAttribute(c.attributeName)))update();
+      }).observe(group,{attributes:true,attributeOldValue:true,attributeFilter:['aria-current','aria-pressed'],subtree:true});
+    }
+    // Reflow is not a selection change. Re-align before paint, including history restores.
+    const align=()=>update(reader);
+    if('ResizeObserver'in window)new ResizeObserver(()=>{if(active||!links)align()}).observe(group);
+    document.fonts.ready.then(align);
+    window.addEventListener('resize',align,{passive:true});
+    if(reader)window.addEventListener('pageshow',e=>{
+      if(e.persisted){cursor=null;focus=group.querySelector('a:focus-visible');align()}
+    });
+    align();
+  }
+  all('.navigation').forEach(tracker);
+})();
+
+;// The rose unravels locally under the pointer. Sample the actual petal colours
+// once, then only paint while the field is moving or returning to rest.
+(() => {
+  const rose=document.querySelector('.quantum-rose');
+  if(!rose)return;
+  const image=rose.querySelector('img');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const canvas=document.createElement('canvas');
+  const width=400,height=356;
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  canvas.hidden=true;
+  rose.append(canvas);
+  let dust,frame=0,previous=0,field=0,x=0,y=0,tx=0,ty=0,active=false;
+  function sample(){
+    const source=document.createElement('canvas');
+    source.width=width;
+    source.height=height;
+    const read=source.getContext('2d');
+    read.drawImage(image,0,0,width,height);
+    let pixels;
+    try{pixels=read.getImageData(0,0,width,height).data}
+    catch{return []} // Local file policies may prevent pixel access.
+    const points=[],count=rose.clientWidth>240?18500:5600;
+    for(let i=0;i<count;i++){
+      const u=Math.random()*width,v=Math.random()*height;
+      const j=4*(Math.floor(v)*width+Math.floor(u));
+      if(pixels[j+3]<Math.random()*255)continue;
+      const size=Math.random();
+      points.push({u,v,color:`rgb(${pixels[j]} ${pixels[j+1]} ${pixels[j+2]})`,
+        size:(.4+1.45*size)*(count>5600?1:1.7),drift:Math.random()-.5,lift:Math.random()});
+    }
+    return points;
+  }
+  function paint(time){
+    frame=0;
+    const dt=Math.max(1,Math.min(48,time-previous));
+    previous=time;
+    const follow=1-Math.exp(-dt/90);
+    x+=(tx-x)*follow;
+    y+=(ty-y)*follow;
+    field+=((active?1:0)-field)*(1-Math.exp(-dt/(active?175:250)));
+    if(field<.005&&!active){reset();return}
+    const radius=133*Math.sqrt(field);
+    ctx.clearRect(0,0,width,height);
+    ctx.drawImage(image,0,0,width,height);
+    const mask=ctx.createRadialGradient(x,y,0,x,y,radius);
+    mask.addColorStop(0,`rgba(0,0,0,${.93*field})`);
+    mask.addColorStop(.48,`rgba(0,0,0,${.71*field})`);
+    mask.addColorStop(1,'transparent');
+    ctx.globalCompositeOperation='destination-out';
+    ctx.fillStyle=mask;
+    ctx.fillRect(0,0,width,height);
+    ctx.globalCompositeOperation='source-over';
+    for(const p of dust){
+      const dx=p.u-x,dy=p.v-y,d=Math.sqrt(dx*dx+dy*dy);
+      if(d>=radius)continue;
+      const f=(1-d/radius)*field;
+      const push=f*(12+65*p.lift)/(d+8);
+      const u=p.u+push*dx+f*(22+p.drift*126);
+      const v=p.v+push*dy-f*(14+54*p.lift+24*p.drift);
+      const fade=Math.min(u,v,width-u,height-v)/30;
+      if(fade<=0)continue;
+      ctx.globalAlpha=Math.min(.93,f*2.1,fade);
+      ctx.fillStyle=p.color;
+      ctx.fillRect(u,v,p.size,p.size);
+    }
+    ctx.globalAlpha=1;
+    canvas.hidden=false;
+    if(!active||field<.999||Math.abs(tx-x)+Math.abs(ty-y)>.15)frame=requestAnimationFrame(paint);
+  }
+  let tap;
+  function reset(){
+    clearTimeout(tap);
+    cancelAnimationFrame(frame);
+    canvas.hidden=true;
+    frame=field=0;
+    active=false;
+  }
+  function observe(event){
+    if(reduced.matches||!image.naturalWidth)return;
+    if(event.pointerType==='touch'&&rose.closest('a'))return;
+    clearTimeout(tap);
+    const r=rose.getBoundingClientRect();
+    tx=(event.clientX-r.left)*width/r.width;
+    ty=(event.clientY-r.top)*height/r.height;
+    if(!dust)dust=sample();
+    if(!dust.length)return;
+    if(canvas.hidden){
+      x=tx;y=ty;
+      const ratio=Math.min(2.25,r.width*devicePixelRatio/width);
+      canvas.width=Math.round(width*ratio);
+      canvas.height=Math.round(height*ratio);
+      ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
+    }
+    active=true;
+    if(!frame){previous=performance.now();frame=requestAnimationFrame(paint)}
+  }
+  function release(event){
+    if(event?.pointerType==='touch'&&active){
+      clearTimeout(tap);
+      tap=setTimeout(release,420);
+      return;
+    }
+    active=false;
+    if(!frame&&field){previous=performance.now();frame=requestAnimationFrame(paint)}
+  }
+  rose.addEventListener('pointerenter',observe);
+  rose.addEventListener('pointermove',observe);
+  rose.addEventListener('pointerleave',release);
+  rose.addEventListener('pointercancel',release);
+  reduced.addEventListener('change',reset);
+  addEventListener('pagehide',reset);
+})();
