@@ -401,7 +401,8 @@ pre{color:#1e302d}.kw{color:#176453}.macro{color:#855729}.lit{color:#25558c}.str
 .ownTitle{font-size:16px;letter-spacing:.12em;margin-top:26px}
 .ownAnswer{font-family:var(--mono);border-color:var(--line)}
 .blankResult{display:flex;gap:18px;font-size:14px}
-.resultBand{display:flex;align-items:center;gap:18px;margin:22px 0 6px;padding:12px 0;border-block:1px solid var(--line);font-size:17px}
+.resultBand{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;margin:22px 0 6px;padding:12px 0;border-block:1px solid var(--line);font-size:17px}
+.resultBand span+span{margin-left:auto;color:var(--sub);font-size:15px}
 #mockGrade{scroll-margin-top:105px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px;padding-top:18px}
 #mockGrade small{font-size:14px;color:var(--sub);flex-basis:100%}
 #mockGrade button{height:38px}
@@ -525,4 +526,59 @@ body.reviewing .hero.mockCondensed .kicker{letter-spacing:1px}
 @media(max-width:620px){
  .hero .filters .examLink{white-space:nowrap}
  .frontispiece:has(.mockCondensed) .quantum-rose{top:33%;width:23vw}
+}
+
+/* A chronological index of the submitted papers. */
+.reportHead,.historyHead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.reportHead h2,.historyHead h2{margin:0}
+.reportHead{margin-bottom:9px}
+.historyLink,.backHistory{color:var(--red);font-size:15px;gap:6px;min-height:36px}
+.backHistory{font-size:inherit;letter-spacing:inherit;gap:2px;min-height:26px}
+.historyLink:hover,.backHistory:hover,.attempt:hover .attemptView span{text-decoration:underline;text-underline-offset:4px}
+.historyPage{margin:30px 0 56px}
+.historyHead h2{font-size:22px;letter-spacing:.08em}
+.historyHead>div{display:flex;gap:12px}
+.attempts{list-style:none;padding:0;margin:18px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.attempt{width:100%;display:grid;grid-template-columns:minmax(106px,15%) 1fr minmax(136px,20%) minmax(130px,18%);text-align:left;align-items:center;padding:19px 10px 19px 0;border-bottom:1px solid var(--pale);border-radius:0}
+.attempt:hover{background:#e5efea70}
+.attempt small{display:block;color:var(--sub);font-size:14px;margin-top:3px}
+.attemptNo,.attemptWhen{font-size:19px}
+.attemptNo{letter-spacing:.04em}
+.attemptScore{color:var(--sub);text-align:right}
+.attemptScore strong{font-size:29px;font-weight:500;line-height:1.2;color:var(--red)}
+.attemptScore small{color:#8b5421}
+.attemptView{display:flex;align-items:center;justify-content:flex-end;gap:7px;color:var(--red)}
+.historyEmpty{margin:22px 0 15px;border-block:1px solid var(--pale);padding:48px 0;font-size:18px;text-align:center;line-height:2}
+.historyPage .action{margin:0 4px;font-size:inherit}
+@media(max-width:820px){
+ .historyPage{margin:20px 0 40px}
+ .historyHead h2{font-size:19px}
+ .historyHead>div{gap:8px}
+ .historyHead .btn{height:38px;padding:0 15px;font-size:15px}
+ .attempt{grid-template-columns:minmax(74px,14%) 1fr 102px 96px;gap:6px;padding-right:0}
+ .attemptNo,.attemptWhen{font-size:17px}
+ .attemptScore strong{font-size:25px}
+ .attemptView{font-size:15px;gap:4px}
+}
+@media(max-width:620px){
+ .attempt{grid-template-columns:1fr auto 16px;grid-template-rows:auto auto;gap:2px 9px;padding:15px 0}
+ .attemptNo{font-size:14px;color:var(--sub)}
+ .attemptWhen{grid-area:2/1;font-size:17px}
+ .attemptScore{grid-area:1/2/3;font-size:14px}
+ .attemptView{grid-area:1/3/3}
+ .attemptView span{display:none}
+ .attempt small{font-size:13px}
+ .historyLink{font-size:14px}
+ .historyEmpty{padding:32px 5%;font-size:16px;text-align:left}
+ .historyHead>div{gap:6px}
+ .historyHead .btn{height:36px;padding:0 12px;font-size:14px;gap:4px}
+ .historyHead .btn svg{display:none}
+ .historyHead h2{font-size:18px;letter-spacing:.03em}
+ .historyHead{gap:5px}
+}
+@media(max-width:360px){
+ .attempt{column-gap:5px}
+ .attempt small{font-size:12px}
+ .attemptWhen{font-size:16px}
+ .historyHead .btn{padding-inline:10px}
 }
