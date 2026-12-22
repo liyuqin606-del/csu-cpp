@@ -1,4 +1,4 @@
-@font-face{font-family:HanText;font-display:swap;src:url(serif.woff2?v=d0707571475d) format("woff2")}
+@font-face{font-family:HanText;font-display:swap;src:url(serif.woff2?v=baa26b1d0583) format("woff2")}
 :root{--paper:#faf8f2;--ink:#282720;--red:#ac3829;--sub:#6f6a60;--line:#d5cfc0;--pale:#e4dfd4;--good:#386954;--wash:#f0ede4;--serif:Palatino,"Palatino Linotype","Book Antiqua",HanText,"Source Han Serif SC","思源宋体","Noto Serif CJK SC","Songti SC",SimSun,serif;--mono:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",HanText,"Source Han Serif SC",monospace;--fs:1;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);font-family:var(--serif);font-size:16px;color:var(--ink);font-synthesis:weight style;-webkit-font-smoothing:antialiased}
