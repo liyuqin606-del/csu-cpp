@@ -42,6 +42,7 @@ function activeRegion(){
 }
 function focused(){return mode===1?state.wrongFocus:mode===2?state.starFocus:state.focusOnly}
 function region(c){
+ if(c===PHOTO)return photoQuestions;
  if(c===SPECIAL)return state.newOnly?mainQuestions:specialQuestions;
  if(c===-1)return qs;
  if(c===-2)return qs.filter(q=>q.c<10);
@@ -49,7 +50,7 @@ function region(c){
  if(c===-4)return qs.filter(q=>q.exam).sort((a,b)=>bySource(a,b)||a.exam-b.exam);
  return chapters[c];
 }
-const chapterName=c=>c===SPECIAL?specialTitle:({'-1':'全部章节','-2':'新题库','-3':'旧库补充','-4':'模拟卷同题'}[c]||ch[c])
+const chapterName=c=>c===PHOTO?'模拟原卷':c===SPECIAL?specialTitle:({'-1':'全部章节','-2':'新题库','-3':'旧库补充','-4':'模拟卷同题'}[c]||ch[c])
 const examName=q=>q.exam?cov[q.exam-1].topic+' '+num(cov[q.exam-1].no):''
 function migrateOld(o){
  if(!o||o.union||o.version!==1||!Array.isArray(o.star)||!o.marks)return o;
@@ -81,13 +82,14 @@ function directory(){
  const focus=item('focusBook',focusLabel,focusQuestions.filter(q=>rec(q.id)).length+' / '+focusQuestions.length,state.focusOnly&&state.c!==SPECIAL);
  open('章节目录',entry(-1)+entry(-2)+focus+entry(-3)+'<h3>专项题集'+(specialFocus?' · 重点五章':state.newOnly?' · 只刷新库':'')+'</h3>'+entry(SPECIAL)+'<h3>新库　·　'+region(-2).length+' 题</h3>'+ch.slice(0,10).map((_,i)=>entry(i)).join('')+'<h3>旧库补充　·　'+region(-3).length+' 题</h3>'+ch.slice(10).map((_,i)=>entry(i+10)).join(''));
 }
-const origin=q=>q.c<10?'新库':'旧库补充';
+const origin=q=>q.photo?'模拟原卷':q.c<10?'新库':'旧库补充';
 function locationLine(q){
  const text=origin(q)+'　'+q.key;
  return '<div class="locator">'+btn('sources',esc(text)+(q.aliases.length?'　＋':''),'srcLink','title="查看题号与来源"')+(q.exam?btn('coverage','模拟卷 · '+examName(q),'examTag'):'')+'</div>'
 }
 function sources(){
  const q=curr();
+ if(q.photo){open('题号与来源','<p>2026 秋模拟卷 · 第 '+q.photo+' 题</p><p>'+esc(cov[q.photo-1].title)+'</p>'+btn('mockPick:2','原卷重做','btn'));return}
  open('题号与来源','<h3>'+origin(q)+'　'+esc(q.key)+'</h3><p>'+ch[q.c]+'　·　章内第 '+pos.get(q.id)+' 题</p>'+
  (q.aliases.length?'<p>合并编号　'+esc(q.aliases.join('、'))+'</p>':'')+
  (q.legacy.length?'<p>原网站位置　'+esc(q.legacy.join('、'))+'</p>':'')+
@@ -118,7 +120,7 @@ function coverage(){
   return '<details class="comparison" data-kind="'+x.kind+'" data-j="'+x.j.type+'" data-w="'+x.w.type+'"><summary><small>'+x.topic+' '+num(x.no)+'</small><span>'+esc(x.title)+'</span><em>'+label+'</em></summary><div class="compareBody">'+covLine(x,'j')+covLine(x,'w')+'<p>'+inline(x.why)+'</p>'+
   (x.src?'<div class="facsimile"><b>'+esc(x.src)+'</b>'+blocks([x.stem,x.code?[x.code]:null,x.tail].filter(Boolean))+x.opts.map((v,i)=>'<p>'+String.fromCharCode(65+i)+'　'+inline(v,true)+'</p>').join('')+(x.note?'<p class="muted">'+esc(x.note)+'</p>':'')+'</div>':'')+'</div></details>'
  }).join('');
- open('模拟卷对照','<p>2026 秋 · 48 张照片中有一张考试说明。判断第 1 题缺图，按 47 道统计。</p><h3>同题 29 / 47　·　61.7%</h3><p>新库 26 道，原网站 8 道，两边重合 5 道。同题允许微调措辞、选项排序或头文件写法。其余 6 道变式、10 道仅相关和 2 道未找到，均未计入同题。</p><p>选择 3 / 20　填空 9 / 9　判断 13 / 13　问答 4 / 4　编程 0 / 1</p><div class="row">'+btn('chapter:-4','练习这 29 道','btn red')+'<select id="compFilter" aria-label="筛选对照题"><option value="all">全部对照</option><option value="A">同题 · 29</option><option value="j">新库同题 · 26</option><option value="w">原网站同题 · 8</option><option value="B">变式 · 6</option><option value="missing">未直接覆盖 · 18</option><option value="weak">仅相关或未找到 · 12</option></select></div><p>点题名可展开照片文字与差异，点编号可进入对应练习。对照表按原卷顺序排列。</p>'+all);
+ open('模拟卷对照','<p>2026 秋 · 48 张照片中有一张考试说明。判断第 1 题缺图，按 47 道统计。</p><h3>同题 29 / 47　·　61.7%</h3><p>新库 26 道，原网站 8 道，两边重合 5 道。同题允许微调措辞、选项排序或头文件写法。其余 6 道变式、10 道仅相关和 2 道未找到，均未计入同题。</p><p>选择 3 / 20　填空 9 / 9　判断 13 / 13　问答 4 / 4　编程 0 / 1</p><div class="row">'+btn('mockPick:2','原卷重做','btn red')+btn('chapter:-4','练习这 29 道','btn')+'<select id="compFilter" aria-label="筛选对照题"><option value="all">全部对照</option><option value="A">同题 · 29</option><option value="j">新库同题 · 26</option><option value="w">原网站同题 · 8</option><option value="B">变式 · 6</option><option value="missing">未直接覆盖 · 18</option><option value="weak">仅相关或未找到 · 12</option></select></div><p>点题名可展开照片文字与差异，点编号可进入对应练习。对照表按原卷顺序排列。</p>'+all);
  d.classList.add('report');
  $('compFilter').onchange=e=>{let v=e.target.value;document.querySelectorAll('.comparison').forEach(el=>{
   const k=el.dataset.kind;el.hidden=!(v==='all'||v===k||el.dataset[v]==='A'||v==='missing'&&'BR-'.includes(k)||v==='weak'&&'R-'.includes(k));
@@ -131,7 +133,7 @@ const base=()=>({version:1,union:1,wrongStars:1,newOnly:false,focusOnly:false,wr
 let state=base(),mode=0,ids=[],index=0,page=0,retry=false,feedback=null,ended=false,toastTimer,restore=null,freshIds=new Set();
 // An answer may still be visible after its question has left the review list.
 let removed=null;
-// Only the canonical main-bank entries are eligible. Survey metadata and practice filters never affect the draw.
+// Random papers use the main bank. The separate photo paper preserves the source order.
 const MOCK=3, MOCK_TIME=90*60*1000;
 const mockParts=[
  {t:'选',name:'单选题',start:0,n:20,unit:1.5,total:30},
@@ -141,11 +143,78 @@ const mockParts=[
  {t:'编',name:'编程题',start:47,n:1,unit:10,total:10}
 ];
 const mockPart=i=>mockParts.find(p=>p.start<=i&&i<p.start+p.n);
+// Rebuild the photographed paper from the transcriptions in the comparison
+// table. Keep its option order and its answers separate from the merged bank.
+const originalChoices=[
+ [1,'C','有穷性要求算法经过有限步就结束。','数据的存储方式会影响访问代价。','空间复杂度描述所占存储空间，指令条数不能直接代替它。','“有限个步骤之后终止”正是有穷性。','第三项已经给出正确定义。'],
+ [2,'D','从 case 1 进入后顺序执行，直到第一个 break。','输出 1 后还没有 break。','在输出 2 之前已输出 1。','已经匹配 case 1，不会走到 default。','两次输出之间没有分隔符。照片中的 case2 等连写会成为普通标号，输入 1 时仍顺序执行到 break。'],
+ [3,'A','循环一直读到字符串末尾，每个小写字母都转换为大写。','两个单词全部大写，逗号保持原样。','小写字母满足 if 条件，不能原样保留。','大写字母不变，程序也没有输出空格。','字符加上大写 A 与小写 a 的差值，转换方向是小写到大写。'],
+ [3,'D','在同一组声明中，某个形参有默认实参后，后续普通形参也要有默认实参。','两个参数都有默认值，可以省略两个。','两个都没有默认值，调用时传入两个即可。','只为末尾的 y 设默认值符合规则。','x 已经给出默认值，后面的 y 却没有。这里按单独的函数原型判断。'],
+ [6,'B','按原题意将 clsaa 读作 class 并补上类定义的分号。每创建一个对象输出一个 1。','只算了 b 的两个元素，漏掉 a。','a 创建一个，b[2] 创建两个，合计三个。','p 是指针数组，声明它不会额外构造一个对象。','p 的两个元素只保存地址，不会创建两个 MyClass 对象。'],
+ [4,'A','按教材运行环境假定 strcpy 已声明。每行能装 6 个字符，包含末尾的空字符。','两行分别存放 zhang 和 san，输出时中间还插入了一个空格。','第二行也会被输出。','第一行未被第二次复制覆盖。','两个字符串都能放下。用标准 C++ 复现时要补上 <cstring> 并使用 int main()。'],
+ [4,'A','本题讨论普通对象指针的直接初始化。','非零整数 5 不能隐式转换为普通对象指针。','整数字面量 0 是空指针常量。','NULL 可用作空指针常量。','取类型相容的对象地址即可初始化指针。'],
+ [1,'A','本题采用常规控制台程序的运行环境，程序入口为 main。','如果只有一个普通函数且没有 main，程序就缺少入口。','数据类型和存储类别都是语言支持的基本机制。','预处理可用于宏、文件包含及条件编译。','C++ 同时支持结构化和面向对象的程序设计。'],
+ [1,'D','标识符可含字母、数字和下划线，首字符不能是数字。','加号是运算符。','井号不能用在普通标识符中。','第一位是数字。','以字母开头，数字和末尾的下划线均合法。'],
+ [2,'B','循环先判断 n>7，进入后先递减再输出。','第一次打印以前已经减了 1。','每轮开始为 10、9、8，输出依次为 9、8、7，每个数后有逗号。','初始的 10 不会被打印。','n 为 7 时条件已为假，不再进入循环。'],
+ [4,'C','按命题意图取 j 为能使长度为正的整型常量表达式。原图没有给出 j 的定义。','两个长度分别为 40 和 20，均为正常量。','若 j 满足上述条件则合法。若它未声明或为运行期变量，本项也有问题，可在交卷后复核。','原图宏包含等号和分号，展开后成为 int m[= 20;]，语法错误。','省略长度时由四个初值推得长度为 4。'],
+ [8,'D','虚继承的 virtual 在冒号后的基类列表中。','virtual 不放在派生类名之前。','class 前面不能这样放 virtual。','virtual 要放在基类名之前。','virtual public A 或 public virtual A 都可以。'],
+ [7,'B','原图的题干写 --x/y，选项却均用一个减号。严格按前置自减应写 operator/(operator--(x),y)，四项均不完全正确。这里按两次非成员调用的命题意图暂取 B，可手动复核。','内部通过 x 调用成员函数，与友元函数形式不符。','两层都采用非成员调用，参数次序也正确。把内层改为 operator--(x) 才符合题干。','两层都写成了成员调用。','外层是成员调用，且把 y 放在了被除数位置。'],
+ [4,'C','按题意辨认程序运行过程中可能出现的非法内存访问。','数组较短本身并不出错，关键看是否越过边界。','硬件条件描述过于笼统，并未指出具体的代码错误。','越界访问属于未定义行为，可能引发运行异常，也可能没有明显报错。','缺少必要声明通常会在编译阶段暴露。'],
+ [4,'A','第一次输出 i 后，*q=i 把 j 也改成 8。随后 q 和 p 都指向 i。','四次解引用读到的依次都是 8。','最后的 p=q 没有让 p 指回原来值为 9 的变量。','第二次输出前 j 已被改写。','最后两次用的是同一个地址，读出的值相同。'],
+ [3,'D','函数划分应让各模块职责清楚，减少对共享状态的依赖。','职责单一的函数便于单独测试和修改。','接口确定后不同函数可以分工实现。','通用函数能在多处调用。','滥用全局变量会增加隐式依赖，使不同模块互相影响。'],
+ [8,'D','题目要找错误的描述。注意区分基类子对象中存在的成员和派生类可以直接访问的成员。','派生类可以继续被继承，除非声明为 final。','派生类的定义以已有基类为前提。','按题意使用 class 时默认私有继承，struct 则默认公有继承。','基类的私有数据也存在于基类子对象中，只是派生类不能直接访问。'],
+ [6,'C','封装把数据和操作组织在一起，通过对外接口控制访问。','对象之间可以通过公开接口交互。','封装不限制信息只能单向传递。','外部调用接口即可，内部实现细节受到保护。','封装的作用之一正是防止任意干预内部状态。'],
+ [1,'A','按题意作为函数内的普通变量名判断。','下划线可以开头，后面可以是数字。此类名字不宜用于全局命名空间。','波浪号不能用作普通标识符的一部分。','case 是保留关键字。','标识符不能以数字开头。'],
+ [1,'B','浮点字面量的类型由后缀决定。','没有后缀，类型为 double。','f 或 F 后缀指定 float。','L 后缀指定 long double。','E2 表示十进制指数，未加类型后缀仍为 double。']
+];
+const originalProgram=[
+ '#include <iostream>','using namespace std;','int main() {','    int n;','    cin >> n;',
+ '    double a = 1, b = 1, s = 0;','    for (int i = 0; i < n; ++i) {',
+ '        s += a / b;','        double next = a + b;','        a = b;','        b = next;',
+ '    }','    cout << "s=" << s << endl;','    return 0;','}'
+].join('\n');
+const PHOTO=-6;
+function photoQuestion(x){
+ const n=x.n;
+ if(n===30)return null;
+ const t=mockPart(n-1).t;
+ let c,a,why,notice='';
+ if(t==='选'){
+  const [chapter,letter,...notes]=originalChoices[n-1];c=chapter-1;a=[letter];why=notes;
+  if(n===5)notice='原图有拼写和分号笔误，请按正常的类定义作答。';
+  if(n===11)notice='按 j 是使数组长度为正的整型常量表达式作答。';
+  if(n===13)notice='原图题干和选项的减号数量不一致。按两个友元函数的调用形式选择，交卷后可复核。';
+ }else if(t==='编'){
+  c=1;a=[originalProgram];notice='照片未包含工程模板。在作答区写出求和代码或完整程序即可。';
+  why=['把首项 1 写成 1/1。每轮先累加 a/b，再把分子、分母更新为 b 和 a+b。用 double 做除法，避免整数相除丢掉小数。输入 5 和 10 时，默认六位有效数字分别得到 s=3.39167 和 s=6.47991。'];
+ }else{
+  const link=x.j.type==='A'?x.j:x.w;
+  if(link.type!=='A')throw Error('缺少同题校验 '+n);
+  const match=bank.get(link.target);
+  c=n===36?0:match.c;a=match.a.slice();why=match.why.slice();
+  if(n===45)a=a[0].split('\n');
+ }
+ let slot=0;
+ const mark=s=>t==='填'?s.replace(/_{4,}/g,()=>'__'+(++slot)+'__'):s;
+ const b=[mark(x.stem),x.code?[mark(x.code)]:null,mark(x.tail)].filter(Boolean);
+ if(t==='填'&&slot!==a.length)throw Error('原卷空数不一致 '+n);
+ if(notice)b.push(notice);
+ return {id:800000+n,photo:n,key:'原卷 '+num(n),c,t,a,why,b,o:x.opts.map(s=>[s]),aliases:[],legacy:[]};
+}
+const photoSlots=cov.map(photoQuestion),photoQuestions=photoSlots.filter(Boolean);
+for(const q of photoQuestions){bank.set(q.id,q);pos.set(q.id,q.photo)}
+const reviewQuestions=[...qs,...photoQuestions];
+
+const mockNames={standard:'常规模考',focus:'五章强化',original:'原卷重做'};
+const mockKinds=Object.keys(mockNames);
+const isOriginal=m=>m?.kind==='original';
+const mockSize=m=>isOriginal(m)?47:48;
+const mockMax=m=>isOriginal(m)?99:100;
 const mockQuestion=(paper,i)=>bank.get(paper.ids[i]);
-const mockFull=(paper,i)=>mockPart(i).unit*mockQuestion(paper,i).a.length;
+const mockFull=(paper,i)=>!paper.ids[i]?0:mockPart(i).unit*(mockPart(i).t==='填'?mockQuestion(paper,i).a.length:1);
 const mockStarted=(paper,i)=>paper.v[i].some(x=>x.trim());
-const mockDone=(paper,i)=>paper.v[i].every(x=>x.trim());
-const mockSolved=(paper,i)=>paper.scores[i]===mockFull(paper,i);
+const mockDone=(paper,i)=>!!paper.ids[i]&&paper.v[i].every(x=>x.trim());
+const mockSolved=(paper,i)=>!!paper.ids[i]&&paper.scores[i]===mockFull(paper,i);
 const mockCount=paper=>paper.ids.filter((_,i)=>mockDone(paper,i)).length;
 const mockRemaining=paper=>Math.max(0,Math.min(MOCK_TIME,paper.start+MOCK_TIME-Date.now()));
 const mockTime=ms=>num(Math.floor(ms/60000))+':'+num(Math.floor(ms/1000)%60);
@@ -164,9 +233,10 @@ function loadPapers(out,obj){
 }
 // null follows the current paper, "history" lists submissions, a start time selects a saved paper.
 let mockReview=-1,mockView=null;
-const mockRoute=/^#mock(?:\/(history)(?:\/(\d+)(?:\/(\d+))?)?)?$/;
+const mockRoute=/^#mock(?:\/(?:(history)(?:\/(\d+)(?:\/(\d+))?)?|(standard|focus|original)))?$/;
 const mockPaper=()=>mockView===null?state.mock:mockView==='history'?null:mockPapers().find(m=>m.start===mockView);
-const mockHash=()=>mockView===null?'#mock':'#mock/history'+(mockView==='history'?'':'/'+mockView+(mockReview>=0?'/'+(mockReview+1):''));
+const mockKind=()=>mockKinds.includes(mockView)?mockView:mockPaper()?.kind||state.mock?.kind||'standard';
+const mockHash=()=>mockKinds.includes(mockView)?'#mock/'+mockView:mockView===null?'#mock':'#mock/history'+(mockView==='history'?'':'/'+mockView+(mockReview>=0?'/'+(mockReview+1):''));
 function mockOrdinal(m){
  const papers=mockPapers();
  return papers.length-papers.indexOf(m)
@@ -184,11 +254,38 @@ const mockAlgorithmKeys=new Set([
  // Digit operations, extrema and frequency counts
  '02-084','02-092','02-106','02-110','03-274'
 ]);
-const mockPlan='第 1、2、3、4、6 章合计 36 题，占 75 分。其余五章合计 12 题，占 25 分。';
-const mockFinalPlan='第 48 题从 '+mockAlgorithmKeys.size+' 道基础算法题中随机抽取，无需使用指针。';
-function drawMock(previous=[]){
- const used=new Set(previous);
- const pool=qs.filter(q=>q.c<10&&!used.has(q.id)&&(q.t!=='编'||mockAlgorithmKeys.has(q.key)));
+const mockPlan='前 47 题共 90 分。第 1、2、3、4、6 章出 35 题，合计 67.5 分（75%）。';
+const mockFinalPlan='第 48 题单独计 10 分，从 '+mockAlgorithmKeys.size+' 道无需使用指针的算法题中抽取。';
+const mockPhotoPlan='按 2026 秋模拟卷的照片还原，题号和选项顺序固定。第 30 题缺图，自动跳过，按 47 题、99 分计。';
+const focusPlan='4 道程序阅读全部出自重点五章。其余章节只出 3 道概念单选、6 道文字填空、3 道判断。';
+// Audited main-bank question numbers. No tracing, code completion or numeric blanks.
+const outsideChoice=new Set([
+ '05-006','05-008','05-009','05-012','05-015','05-017','05-021',
+ '07-001','07-002','07-003','07-004','07-005','07-008','07-009','07-010','07-013','07-014','07-017','07-018',
+ '08-001','08-002',
+ '09-001','09-002','09-003','09-004','09-005','09-006','09-007','09-008','09-009','09-010','09-011','09-012','09-013','09-014','09-015','09-016','09-017',
+ '10-003','10-004','10-005','10-006','10-007','10-008','10-009','10-013','10-014','10-015','10-016','10-017','10-018','10-021','10-025','10-026','10-027','10-029','10-032'
+]);
+const outsideText=new Set([
+ '05-057','05-058','05-061','05-076','05-077','05-079',
+ '07-027','07-030','07-032','07-033','07-034','07-035','07-036','07-037','07-038','07-039',
+ '08-032','08-033','08-034','08-035','08-036','08-037','08-038','08-039','08-040','08-041','08-045','08-046','08-047','08-048','08-049','08-050','08-051','08-052','08-053',
+ '09-025','09-026','09-027','09-028','09-029','09-031','09-032','09-033','09-034','09-035','09-036','09-042','09-043','09-044','09-045','09-046','09-047',
+ '10-076','10-077','10-078','10-079','10-088','10-089','10-090','10-099','10-100'
+]);
+function outsideConcept(q){
+ if(q.t==='选')return outsideChoice.has(q.key);
+ if(q.t==='填')return outsideText.has(q.key);
+ return q.t==='判'&&q.b.every(v=>typeof v==='string')&&!q.fig&&!/^10-(04[4-7]|06[89])$/.test(q.key)
+}
+function newPaper(kind,questions){
+ return {kind,start:Date.now(),end:0,at:0,ids:questions.map(q=>q?.id??0),v:questions.map(q=>q?q.a.map(()=>''):[]),flag:questions.map(()=>false)}
+}
+function drawMock(previous=[],kind='standard'){
+ if(kind==='original')return newPaper(kind,photoSlots);
+ const used=new Set(previous),focused=kind==='focus';
+ const pool=qs.filter(q=>q.c<10&&!used.has(q.id)&&(q.t!=='编'||mockAlgorithmKeys.has(q.key))&&
+  (!focused||inFocus(q)||outsideConcept(q)));
  function mix(arr){
   for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}
   return arr
@@ -205,24 +302,29 @@ function drawMock(previous=[]){
   }
   return mix([...focus.slice(0,focusCount),...other.slice(0,otherCount)])
  }
- // 15*1.5 + (3+3*2)*2.5 + 12 + 2*4 + 10 = 75 points across 36 questions.
- const picked=[...take('选',15,5),...mix([...take('填',3,3),...take('填',3,0,2)]),
-  ...take('判',12,2),...take('读',2,2),...take('编',1,0)];
- return {start:Date.now(),end:0,at:0,ids:picked.map(q=>q.id),v:picked.map(q=>q.a.map(()=>'')),flag:picked.map(()=>false)}
+ // Both random plans allocate exactly 67.5 of the first 90 points to the five chapters.
+ // Standard: 17*1.5 + 10*2.5 + 9 + 2*4. Focus: 17*1.5 + 6*2.5 + 11 + 4*4.
+ const picked=[...take('选',17,3),...mix([...take('填',focused?0:4,focused?6:2),...take('填',3,0,2)]),
+  ...take('判',focused?11:9,focused?3:5),...take('读',focused?4:2,focused?0:2),...take('编',1,0)];
+ return newPaper(kind,picked)
 }
 function cleanMock(m){
  if(!m)return null;
+ const kind=m.kind??'standard';
+ if(!mockKinds.includes(kind))return null;
+ const photo=kind==='original';
  const valid=Array.isArray(m.ids)&&m.ids.length===48&&new Set(m.ids).size===48&&
    Array.isArray(m.v)&&m.v.length===48&&Array.isArray(m.flag)&&m.flag.length===48&&
    Number.isSafeInteger(m.at)&&m.at>=0&&m.at<48&&Number.isSafeInteger(m.start)&&m.start>0&&m.start<=8640000000000000-MOCK_TIME&&
    Number.isSafeInteger(m.end)&&(!m.end||(m.end>=m.start&&m.end<=m.start+MOCK_TIME))&&
    m.ids.every((id,i)=>{
     const q=bank.get(id),a=m.v[i];
-    return q&&q.c<10&&q.t===mockPart(i).t&&typeof m.flag[i]==='boolean'&&Array.isArray(a)&&a.length===q.a.length&&a.every(s=>typeof s==='string')&&
+    if(photo&&i===29)return id===0&&m.at!==i&&m.flag[i]===false&&Array.isArray(a)&&a.length===0;
+    return q&&(photo?id===photoSlots[i].id:!q.photo&&q.c<10)&&q.t===mockPart(i).t&&typeof m.flag[i]==='boolean'&&Array.isArray(a)&&a.length===q.a.length&&a.every(s=>typeof s==='string')&&
      (q.t!=='选'||['','A','B','C','D'].includes(a[0]))&&(q.t!=='判'||['','正确','错误'].includes(a[0]))
    })&&m.v.slice(20,29).flat().length===12;
  if(!valid)return null;
- const {start,end,at,ids,v,flag}=m, out={start,end,at,ids,v,flag};
+ const {start,end,at,ids,v,flag}=m, out={kind,start,end,at,ids,v,flag};
  if(end){
   if(!Array.isArray(m.scores)||m.scores.length!==48||!m.scores.every((s,i)=>s===null?i===47&&mockStarted(m,i):Number.isFinite(s)&&s>=0&&s<=mockFull(m,i)&&Number.isInteger(i===47?s:s/mockPart(i).unit)))return null;
   out.scores=m.scores;
@@ -231,16 +333,18 @@ function cleanMock(m){
  return out
 }
 function enterMock(view=null,question=-1){
- close();mode=MOCK;mockView=view;
+ close();mode=MOCK;
+ if(mockRunning()&&mockKinds.includes(view)){view=null;toast('已有试卷在计时，交卷后可换卷。')}
+ mockView=view;
  if(typeof view==='number'&&!mockPaper())mockView='history';
- mockReview=mockPaper()?.end&&Number.isInteger(question)&&question>=0&&question<48?question:-1;
+ mockReview=mockPaper()?.end&&Number.isInteger(question)&&question>=0&&question<48&&mockPaper().ids[question]?question:-1;
  if(!expireMock())render();
  window.scrollTo(0,0)
 }
 function mockNew(){
  const prev=state.mock;
  if(prev&&!prev.end)return;
- const paper=drawMock(prev?.ids);
+ const paper=drawMock(prev?.ids,mockKind());
  const seen=new Set(mockPapers().map(m=>m.start));
  while(seen.has(paper.start))paper.start++;
  if(prev)state.mockHistory.unshift(prev);
@@ -313,15 +417,17 @@ function mockGrade(i,s){
 }
 function mockOpenSubmit(){
  const m=state.mock;if(!m||m.end)return;
- const missing=m.ids.map((_,i)=>i).filter(i=>!mockDone(m,i));
+ const missing=m.ids.map((_,i)=>i).filter(i=>m.ids[i]&&!mockDone(m,i));
  const flagged=m.flag.filter(Boolean).length;
- open('确认交卷','<p>已完成 '+mockCount(m)+' / 48 题，标记 '+flagged+' 题。'+(missing.length?'未完成的题目还有 '+missing.length+' 道，未答部分按零分计算。':'所有题目均已填写。')+'</p>'+
+ open('确认交卷','<p>已完成 '+mockCount(m)+' / '+mockSize(m)+' 题，标记 '+flagged+' 题。'+(missing.length?'未完成的题目还有 '+missing.length+' 道，未答部分按零分计算。':'所有题目均已填写。')+'</p>'+
  (missing.length?'<div class="grid examGrid">'+missing.map(i=>btn('mockGo:'+i,num(i+1),'cell')).join('')+'</div>':'')+
- '<p>交卷后不能修改作答。填空和程序阅读可以复核，编程题对照参考实现自评。</p><div class="row">'+btn('close','继续检查','btn')+btn('mockSubmit','确认交卷','btn red')+'</div>')
+ '<p>交卷后不能修改作答。'+(isOriginal(m)?'第 30 题缺图，不计分。其余题目可复核，':'填空和程序阅读可以复核，')+'编程题对照参考实现自评。</p><div class="row">'+btn('close','继续检查','btn')+btn('mockSubmit','确认交卷','btn red')+'</div>')
 }
-function mockGoto(i){
+function mockGoto(i,direction=1){
  const m=mockPaper();
  if(!m||i<0||i>=m.ids.length)return;
+ if(!m.ids[i])i+=direction;
+ if(!m.ids[i])return;
  if(m.end)mockReview=i;
  else{m.at=i;save()}
  render();window.scrollTo(0,0)
@@ -353,40 +459,44 @@ function mockKey(e){
   return
  }
  if(e.ctrlKey||e.metaKey||e.target.closest('pre'))return;
- if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();mockGoto(i+(k==='ArrowLeft'?-1:1))}
+ if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();mockGoto(i+(k==='ArrowLeft'?-1:1),k==='ArrowLeft'?-1:1)}
  else if(!m.end&&/^[a-d1-4]$/i.test(k))mockChoose(/[1-4]/.test(k)?Number(k)-1:'ABCD'.indexOf(k.toUpperCase()))
  else if(k==='Enter'&&!e.target.closest('button,summary')){
   e.preventDefault();if(i<47)mockGoto(i+1);else if(m.end)act('mockReport');else mockOpenSubmit()
  }
 }
-function mockTable(m){
+function mockTable(m,kind){
+ const photo=kind==='original';
  const rows=mockParts.map((p,k)=>{
+  const count=photo&&p.t==='判'?13:p.n,total=photo&&p.t==='判'?13:p.total;
   const points=m?m.scores.slice(p.start,p.start+p.n).reduce((s,n)=>s+(n||0),0):0;
-  const text=p.t==='读'?'问答题<span>程序阅读</span>':p.t==='编'&&!m?'编程题<span>基础算法</span>':p.name;
+  const text=p.t==='读'?'问答题<span>程序阅读</span>':p.t==='编'&&!m?'编程题<span>'+(photo?'数列求和':'基础算法')+'</span>':p.name;
   const label=m?btn('mockGo:'+p.start,text+svg('right',14),'mockLink'):text;
-  return '<tr><th scope="row"><em>'+cn[k]+'</em>'+label+'</th><td>'+p.n+'</td><td>'+
-  (m?(p.t==='编'&&m.scores[47]===null?'<span class="accent">待自评</span>':points):(p.t==='填'?'每空 ':'每题 ')+p.unit)+'</td><td>'+p.total+'</td></tr>'
+  return '<tr><th scope="row"><em>'+cn[k]+'</em>'+label+'</th><td>'+count+'</td><td>'+
+  (m?(p.t==='编'&&m.scores[47]===null?'<span class="accent">待自评</span>':points):(p.t==='填'?'每空 ':'每题 ')+p.unit)+'</td><td>'+total+'</td></tr>'
  }).join('');
- return '<table class="mockTable"><thead><tr><th>题型</th><th>题数</th><th>'+(m?'得分':'计分')+'</th><th>分值</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><th>合计</th><td>48</td><td>'+(m?mockTotal(m):'—')+'</td><td>100</td></tr></tfoot></table>'
+ return '<table class="mockTable"><thead><tr><th>题型</th><th>题数</th><th>'+(m?'得分':'计分')+'</th><th>分值</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><th>合计</th><td>'+(photo?47:48)+'</td><td>'+(m?mockTotal(m):'—')+'</td><td>'+(photo?99:100)+'</td></tr></tfoot></table>'
 }
 const mockTotal=m=>m.scores.reduce((s,n)=>s+(n||0),0);
 function mockHistoryPage(){
  const papers=mockPapers(),count=papers.length;
- const final=papers.filter(m=>m.scores[47]!==null).map(mockTotal);
+ const graded=papers.filter(m=>m.scores[47]!==null);
+ const percent=graded.some(isOriginal);
+ const final=graded.map(m=>100*mockTotal(m)/mockMax(m)),unit=percent?'%':' 分';
  const avg=final.length?(final.reduce((a,b)=>a+b,0)/final.length).toFixed(1):'';
  document.title='模考历史记录 · C++ 习题集';
  $('hero').className='hero mockHero';
- $('hero').innerHTML='<div class="kicker">限时模考 · 新题库</div><h1>历史记录</h1><div class="mockMeta">共 '+count+' 次'+
-  (final.length?'　·　最高 '+Math.max(...final)+' 分　·　平均 '+avg+' 分':'')+'</div>';
+ $('hero').innerHTML='<div class="kicker">限时模考 · 历次试卷</div><h1>历史记录</h1><div class="mockMeta">共 '+count+' 次'+
+  (final.length?'　·　最高 '+Number(Math.max(...final).toFixed(1))+unit+'　·　平均 '+avg+unit:'')+'</div>';
  const rows=papers.map((m,i)=>{
   const pending=m.scores[47]===null;
   const time=new Date(m.end);
   const stamp=time.getFullYear()+'.'+num(time.getMonth()+1)+'.'+num(time.getDate())+'　'+num(time.getHours())+':'+num(time.getMinutes());
-  const detail=(m.end-m.start===MOCK_TIME?'到时交卷 90:00':'用时 '+mockTime(m.end-m.start))+'　·　已答 '+mockCount(m)+' / 48';
+  const detail=(m.end-m.start===MOCK_TIME?'到时交卷 90:00':'用时 '+mockTime(m.end-m.start))+'　·　已答 '+mockCount(m)+' / '+mockSize(m);
   return '<li>'+btn('mockOpen:'+m.start,
-   '<span class="attemptNo">第 '+(count-i)+' 次</span>'+
+   '<span class="attemptNo">第 '+(count-i)+' 次<small>'+mockNames[m.kind]+'</small></span>'+
    '<span class="attemptWhen"><time datetime="'+time.toISOString()+'">'+stamp+'</time><small>'+detail+'</small></span>'+
-   '<span class="attemptScore"><strong>'+mockTotal(m)+'</strong> / 100'+(pending?'<small>编程待自评</small>':'')+'</span>'+
+   '<span class="attemptScore"><strong>'+mockTotal(m)+'</strong> / '+mockMax(m)+(pending?'<small>编程待自评</small>':'')+'</span>'+
    '<span class="attemptView"><span>回看试卷</span>'+svg('right',17)+'</span>','attempt')+'</li>'
  }).join('');
  const controls=mockRunning()?btn('mock','继续模考'+svg('next',16),'btn red'):
@@ -395,60 +505,71 @@ function mockHistoryPage(){
   (mockRunning()?'<p class="examFoot">本次模考还在计时，剩余 <time data-mock-clock>'+mockTime(mockRemaining(state.mock))+'</time>。交卷后会自动加入记录。</p>':'')+
   (count?'<ol class="attempts" reversed>'+rows+'</ol>':'<p class="historyEmpty">还没有交卷记录。交卷后，可以在这里回看成绩、原卷和逐题详解。</p>')+
   '<p class="examFoot">'+(final.length<count?'编程题待自评的试卷显示暂时得分，不计入最高分和平均分。<br>':'')+
-  '记录保存在当前浏览器中。换设备或清理浏览数据前，请在'+btn('settings','设置与备份','action')+'中导出记录。</p></section>'
+  (percent?'原卷满分 99 分，平均和最高成绩按得分率计算。<br>':'')+'记录保存在当前浏览器中。换设备或清理浏览数据前，请在'+btn('settings','设置与备份','action')+'中导出记录。</p></section>'
 }
 function mockSheet(m){
  const review=!!m.end;
  const grid=m.ids.map((id,i)=>{
+  if(!id)return '<button type="button" class="cell unavailable" title="第 30 题缺图，不计分" aria-label="第 30 题缺图，不计分" disabled>30</button>';
   const status=review?(m.scores[i]===null?'wait':!mockStarted(m,i)?'':mockSolved(m,i)?'ok':'bad'):(mockDone(m,i)?'done':mockStarted(m,i)?'some':'');
   const cur=(review?mockReview:m.at)===i;
   const label='第 '+(i+1)+' 题，'+({wait:'待自评',ok:'答对',bad:'有错',done:'已答',some:'未答完'}[status]||'未答')+(m.flag[i]?'，已标记':'');
   return btn('mockGo:'+i,num(i+1),'cell '+status+(cur?' curr':'')+(m.flag[i]?' star':''),'aria-label="'+label+'"'+(cur?' aria-current="step"':''))
  }).join('');
  const count=mockCount(m);
- return '<div class="sideHead row"><h2>答题卡</h2><span>已答 <b>'+count+'</b> / 48</span></div><div class="track"><i style="width:'+count/48*100+'%"></i></div><div class="grid examGrid">'+grid+'</div>'+
+ return '<div class="sideHead row"><h2>答题卡</h2><span>已答 <b>'+count+'</b> / '+mockSize(m)+'</span></div><div class="track"><i style="width:'+count/mockSize(m)*100+'%"></i></div><div class="grid examGrid">'+grid+'</div>'+
  '<div class="legend">'+(review?'<span class="good"><i></i>答对</span><span class="bad"><i></i>有错</span>':'<span class="good"><i></i>已答</span><span class="some"><i></i>未答完</span>')+'<span><i></i>未答</span><span class="flagged"><i></i>标记</span></div>'+
+ (isOriginal(m)?'<p class="examFoot">第 30 题缺图，已跳过。</p>':'')+
  (review?btn('mockReport','查看成绩','btn sheetBottom'):btn('mockCheck','检查并交卷','btn sheetBottom'))
 }
 function mockRefreshSheet(){
  const m=state.mock;
  if($('aside'))$('aside').innerHTML=mockSheet(m);
- if($('mockCount'))$('mockCount').textContent=mockCount(m)+' / 48';
+ if($('mockCount'))$('mockCount').textContent=mockCount(m)+' / '+mockSize(m);
+}
+function mockPicker(kind,report){
+ if(mockRunning())return '';
+ return '<div class="paperPicker" role="group" aria-label="选择试卷">'+
+  mockKinds.map((k,i)=>btn('mockPick:'+i,mockNames[k],'paperOption','aria-pressed="'+(!report&&kind===k)+'"')).join('')+'</div>'
+}
+function mockInfo(kind){
+ if(kind==='original')return '<p>'+mockPhotoPlan+'</p><p>参考答案按原题推导，可在交卷后复核。编程题按照片中的数列求和要求作答。</p>';
+ return '<p>'+mockPlan+'</p><p>'+(kind==='focus'?focusPlan:'程序阅读从重点五章、其余五章各抽 2 题。')+'</p><p>'+mockFinalPlan+'</p>'
 }
 function mockCover(m){
- const report=!!m?.end;
- document.title=(report?'模考成绩':'限时模考')+' · C++ 习题集';
+ const report=!!m?.end,kind=mockKind(),photo=kind==='original',max=photo?99:100,size=photo?47:48;
+ document.title=(report?'模考成绩':mockNames[kind])+' · C++ 习题集';
  $('hero').className='hero mockHero';
  const pendingCode=report&&m.scores[47]===null;
- const title=report?(pendingCode?'当前得分':'模考成绩')+' <span class="examScore">'+mockTotal(m)+'</span><small> / 100</small>':'限时模考';
- const detail=report?(m.end-m.start>=MOCK_TIME?'到时交卷':'已交卷')+'　·　用时 '+mockTime(m.end-m.start)+'　·　已答 '+mockCount(m)+' / 48':'90 分钟　·　48 题　·　满分 100 分';
- $('hero').innerHTML='<div class="kicker">新题库 · 计算机程序设计基础</div><h1>'+title+'</h1><div class="mockMeta">'+detail+'</div>';
- const historyLink=btn('mockHistory',svg('history',17)+(mockView===null?'历史记录':'返回记录'),'historyLink');
+ const title=report?(pendingCode?'当前得分':'模考成绩')+' <span class="examScore">'+mockTotal(m)+'</span><small> / '+max+'</small>':'限时模考';
+ const detail=report?(m.end-m.start>=MOCK_TIME?'到时交卷':'已交卷')+'　·　用时 '+mockTime(m.end-m.start)+'　·　已答 '+mockCount(m)+' / '+size:'90 分钟　·　'+size+' 题　·　满分 '+max+' 分';
+ $('hero').innerHTML='<div class="kicker">'+mockNames[kind]+' · '+(photo?'2026 秋':'新题库')+'</div><h1>'+title+'</h1><div class="mockMeta">'+detail+'</div>';
+ const historyLink=btn('mockHistory',svg('history',17)+(typeof mockView==='number'?'返回记录':'历史记录'),'historyLink');
  let right='';
  if(!report){
-  right='<div class="reportHead"><h2>考前须知</h2>'+historyLink+'</div><p>'+mockPlan+'</p><p>'+mockFinalPlan+'交卷后对照参考代码自评。</p>'+
-  '<p>只抽新库，填空逐空计分。交卷前可改答、标记和跳题。刷新或暂离仍计时，90 分钟到时自动交卷。</p>'+
-  btn('mockNew','开始模考'+svg('next',17),'btn red mockPrimary');
+  right='<div class="reportHead"><h2>考前须知</h2>'+historyLink+'</div>'+mockInfo(kind)+
+  '<p>编程题交卷后自评。刷新或暂离仍计时，90 分钟到时自动交卷。</p>'+
+  btn('mockNew',photo?'开始原卷'+svg('next',17):'开始模考'+svg('next',17),'btn red mockPrimary');
  }else{
   const wrong=m.ids.map((_,i)=>i).filter(i=>mockStarted(m,i)&&m.scores[i]!==null&&!mockSolved(m,i));
-  const missed=m.ids.findIndex((_,i)=>!mockDone(m,i));
+  const missed=m.ids.findIndex((id,i)=>id&&!mockDone(m,i));
   const flagged=m.flag.indexOf(true);
   right='<div class="reportHead"><h2>试卷复盘</h2>'+historyLink+'</div><div class="mockDate">第 '+mockOrdinal(m)+' 次　·　'+mockDate(m.end)+'</div>'+
   (pendingCode?'<p>编程题待自评，暂未计入总分。</p>'+btn('mockGo:47','评阅编程题'+svg('next',16),'btn red mockPrimary'):'')+
   '<div class="reviewLinks">'+btn('mockGo:0','逐题看详解'+svg('right',15))+
   (wrong.length?btn('mockGo:'+wrong[0],'查看错题 · '+wrong.length+svg('right',15)):'')+
-  (missed>=0?btn('mockGo:'+missed,'未完成 · '+(48-mockCount(m))+svg('right',15)):'')+
+  (missed>=0?btn('mockGo:'+missed,'未完成 · '+(size-mockCount(m))+svg('right',15)):'')+
   (flagged>=0?btn('mockGo:'+flagged,'已标记 · '+m.flag.filter(Boolean).length+svg('right',15)):'')+
   '</div><p>答错自动收藏并记入错题本。未作答的题计零分，不记入错题本。</p>'+
-  (mockRunning()?btn('mock','继续模考'+svg('next',16),'btn mockPrimary red'):btn('mockAgain','再考一套'+svg('next',16),'btn mockPrimary'+(pendingCode?'':' red')));
+  (mockRunning()?btn('mock','继续模考'+svg('next',16),'btn mockPrimary red'):btn('mockAgain',(photo?'再做原卷':'再考一套')+svg('next',16),'btn mockPrimary'+(pendingCode?'':' red')));
  }
- $('body').innerHTML='<div class="layout mockCover"><article><h2>'+(report?'分项成绩':'试卷结构')+'</h2>'+mockTable(report?m:null)+
- '<p class="examFoot">'+(report?'点击题型可逐题复核。填空和程序阅读支持改判。':'按 2026 秋模拟卷组卷。填空抽取 6 道单空、3 道双空，每空按 2.5 分计。')+'</p></article><aside>'+right+'</aside></div>'
+ $('body').innerHTML=mockPicker(kind,report)+'<div class="layout mockCover"><article><h2>'+(report?'分项成绩':'试卷结构')+'</h2>'+mockTable(report?m:null,kind)+
+ '<p class="examFoot">'+(report?(photo?'第 30 题缺图，不计分。点击题型可逐题复核。':'点击题型可逐题复核。填空和程序阅读支持改判。'):(photo?'原卷保留原题号和题面笔误。':'从新库抽题，题目不重复。')+'填空共 12 空，每空 2.5 分。')+'</p></article><aside>'+right+'</aside></div>'
 }
 function mockReviewBox(m,i,q){
  const full=mockFull(m,i),s=m.scores[i];
  const desc=s===null?'待自评':!mockStarted(m,i)?'未作答':mockSolved(m,i)?'回答正确':s>0?'部分得分':'回答错误';
- const control=q.t==='填'||q.t==='读'||q.t==='编';
+ const control=q.photo||q.t==='填'||q.t==='读'||q.t==='编';
  const choices='选判'.includes(q.t);
  const picked=choices&&mockStarted(m,i)?'<span>你的作答　'+esc(m.v[i][0])+'</span>':'';
  const intro='<div class="resultBand"><b class="'+(s===null?'accent':mockSolved(m,i)?'right':'wrong')+'">'+desc+'</b><span>'+(s===null?'—':s)+' / '+full+' 分</span>'+picked+'</div>';
@@ -472,41 +593,46 @@ function mockRender(){
  if(!m||(!taking&&mockReview<0)){mockCover(m);return}
  const i=taking?m.at:mockReview,q=mockQuestion(m,i),part=mockPart(i),object='选判'.includes(q.t),marked=m.flag[i];
  const qsTitle=part.t==='读'?'问答 · 程序阅读':part.name;
- document.title=(taking?'限时模考':'试卷复盘')+' · '+(i+1)+' / 48 · C++ 习题集';
+ document.title=(taking?'限时模考':'试卷复盘')+' · '+(isOriginal(m)?'原卷第 '+(i+1)+' 题':(i+1)+' / 48')+' · C++ 习题集';
  if(taking){
   if(mockRemaining(m)<=0){mockSubmit(true);return}
   $('examBar').innerHTML=btn('mockLeave','暂离','quiet')+'<span class="timeLabel">剩余时间</span><time data-mock-clock role="timer" aria-label="剩余时间"></time>'+btn('mockCheck','交卷','btn red');
   mockTick()
  }
  $('hero').className='hero mockCondensed';
- const caption=taking?'限时模考 · 新题库':btn('mockHistory',svg('left',14)+'历史记录','backHistory')+' · 第 '+mockOrdinal(m)+' 次';
+ const caption=taking?mockNames[m.kind]+(isOriginal(m)?' · 2026 秋':' · 新题库'):btn('mockHistory',svg('left',14)+'历史记录','backHistory')+' · 第 '+mockOrdinal(m)+' 次';
  $('hero').innerHTML='<div class="kicker">'+caption+'</div><h1>'+cn[mockParts.indexOf(part)]+'、'+qsTitle+'</h1>'+
   '<div class="mockSections">'+mockParts.map((p,k)=>btn('mockGo:'+p.start,({选:'单选',填:'填空',判:'判断',读:'问答',编:'编程'})[p.t],p===part?'here':'',p===part?'aria-current="true"':'')).join('')+'</div>';
  const actions=taking?btn('mockFlag',svg('book',16,marked)+(marked?'已标记':'标记'),marked?'flagOn':'','aria-pressed="'+marked+'"'):btn('mockReport','成绩单','action');
  const stem='<div class="stem">'+blocks(q.b)+figBody(q)+'</div>';
- const top='<div class="qtop"><div class="num"><strong>'+num(i+1)+'</strong><em>/</em>48<i class="pipe"></i><span class="type">'+mockFull(m,i)+' 分</span></div><div class="row">'+actions+btn('mockSheet',svg('card',16)+'答题卡','mobile')+'</div></div>';
+ const top='<div class="qtop"><div class="num">'+(isOriginal(m)?'<span class="type">原卷</span><strong>'+num(i+1)+'</strong>':'<strong>'+num(i+1)+'</strong><em>/</em>48')+'<i class="pipe"></i><span class="type">'+mockFull(m,i)+' 分</span></div><div class="row">'+actions+btn('mockSheet',svg('card',16)+'答题卡','mobile')+'</div></div>';
  let content='';
  if(taking){
   if(object){
    content='<div class="options mockChoices">'+(q.t==='判'?['正确','错误']:['A','B','C','D']).map((v,j)=>btn('mockChoose:'+j,'<span class="letter">'+String.fromCharCode(65+j)+'</span><div class="optText">'+(q.t==='判'?v:blocks(q.o[j],true))+'</div>','option','aria-pressed="'+(m.v[i][0]===v)+'"')).join('')+'</div>'
   }else content=textInput(q,null,m.v[i]);
  }else content=mockReviewBox(m,i,q);
+ const prev=isOriginal(m)&&i===30?28:i-1;
  const last=i===47,hasMore=last&&!taking?'mockReport':last?'mockCheck':'mockGo:'+(i+1);
  const nextWrong=!taking?m.ids.findIndex((_,j)=>j>i&&mockStarted(m,j)&&m.scores[j]!==null&&!mockSolved(m,j)):-1;
- const mid=taking?'<span class="examProgress" id="mockCount">'+mockCount(m)+' / 48</span>':nextWrong>=0?btn('mockGo:'+nextWrong,'下一错题','quiet'):'';
- const nav='<div class="navRow">'+btn('mockGo:'+(i-1),svg('prev',16)+'上一题','btn',i?'':'disabled')+mid+btn(hasMore,(last?taking?'交卷':'成绩单':'下一题')+svg('next',16),'btn red')+'</div>';
+ const mid=taking?'<span class="examProgress" id="mockCount">'+mockCount(m)+' / '+mockSize(m)+'</span>':nextWrong>=0?btn('mockGo:'+nextWrong,'下一错题','quiet'):'';
+ const nav='<div class="navRow">'+btn('mockGo:'+prev,svg('prev',16)+'上一题','btn',i?'':'disabled')+mid+btn(hasMore,(last?taking?'交卷':'成绩单':'下一题')+svg('next',16),'btn red')+'</div>';
  $('body').innerHTML='<div class="layout mockLayout"><article>'+top+(taking?'':'<div class="locator">'+esc(q.key)+'　'+esc(ch[q.c])+(marked?'　·　已标记':'')+'</div>')+stem+content+nav+
  (taking?'<div class="keytips">'+(object?'<span><kbd>A</kbd>–<kbd>'+(q.t==='判'?'B':'D')+'</kbd> 选择或改答</span>':'')+'<span><kbd>←</kbd><kbd>→</kbd> 切题</span><span>本机自动保存</span></div>':'')+'</article><aside id="aside">'+mockSheet(m)+'</aside></div>'
 }
 function mockAct(a,k){
  if(a==='mock'){enterMock();return}
+ if(a==='mockPick'&&mockKinds[k]){enterMock(mockKinds[k]);return}
  if(mode!==MOCK||expireMock())return;
  const m=mockPaper();
  switch(a){
   case 'mockHistory':enterMock('history');break;
   case 'mockOpen':enterMock(k);break;
   case 'mockNew':mockNew();break;
-  case 'mockAgain':open('再考一套','<p>'+mockPlan+'</p><p>'+mockFinalPlan+'</p><p>新卷只从新库抽题，计时 90 分钟。历次成绩和答卷可在「历史记录」中回看。</p><div class="row">'+btn('close','取消','btn')+btn('mockNew','开始新试卷','btn red')+'</div>');break;
+  case 'mockAgain':{
+   const kind=mockKind();
+   open(mockNames[kind],mockInfo(kind)+'<p>限时 90 分钟。已交卷的成绩和答卷保留在历史记录中。</p><div class="row">'+btn('close','取消','btn')+btn('mockNew','开始新试卷','btn red')+'</div>');break
+  }
   case 'mockGo':mockGoto(k);break;
   case 'mockSheet':open('题目导航',mockSheet(m));break;
   case 'mockChoose':mockChoose(k);break;
@@ -522,7 +648,7 @@ function mockAct(a,k){
 
 // Each book keeps its own position and filters. Marks, drafts and stars share the same question IDs.
 function readView(obj){
- const c=Number.isInteger(obj.c)&&obj.c>=SPECIAL&&obj.c<ch.length?obj.c:0;
+ const c=Number.isInteger(obj.c)&&obj.c>=PHOTO&&obj.c<ch.length?obj.c:0;
  const t=typeChoices(c).includes(obj.t)?obj.t:'';
  const order=Number.isInteger(obj.order)&&orders[obj.order]?obj.order:0;
  const s=obj.session;
@@ -551,7 +677,7 @@ function syncRoute(){
 }
 function openRoute(){
  const route=location.hash.match(mockRoute);
- if(route){enterMock(route[2]?Number(route[2]):route[1]||null,Number(route[3])-1);return}
+ if(route){enterMock(route[2]?Number(route[2]):route[1]||route[4]||null,Number(route[3])-1);return}
  if(bookRoutes.includes(location.hash)){
   bookView(location.hash!=='#focus');
   const focus=location.hash.endsWith('focus'),only=location.hash==='#special-new';
@@ -585,7 +711,7 @@ function sane(obj){
  if(Array.isArray(obj.autoStars))out.autoStars=out.star.filter(id=>obj.autoStars.includes(id));
  out.newOnly=obj.newOnly===true;
  out.wrongFocus=obj.wrongFocus===true;out.starFocus=obj.starFocus===true;
- for(const q of qs){
+ for(const q of reviewQuestions){
   let id=q.id,m=obj.marks[id];
   if(m){
    if(![true,false].includes(m.ok)||!Array.isArray(m.v)||m.v.some(x=>typeof x!=='string')||!Number.isSafeInteger(m.w)||m.w<0||!Number.isSafeInteger(m.n)||m.n<1)throw Error();
@@ -600,7 +726,7 @@ function sane(obj){
   if((out.c===SPECIAL)!==(other.c===SPECIAL))out.other=other;
  }
  if([.9,1,1.14,1.28].includes(obj.size))out.size=obj.size;
- for(let i=SPECIAL;i<ch.length;i++)if(bank.has(obj.at?.[i]))out.at[i]=obj.at[i];
+ for(let i=PHOTO;i<ch.length;i++)if(bank.has(obj.at?.[i]))out.at[i]=obj.at[i];
  return out;
 }
 try{const raw=localStorage.getItem(KEY)||localStorage.getItem('csu_cpp_workbook_01');if(raw)state=sane(JSON.parse(raw))}catch(e){$('notice').hidden=false}
@@ -611,7 +737,7 @@ function save(){
 const rec=id=>state.marks[id],pending=id=>!!rec(id)?.pending,star=id=>state.star.includes(id);
 const currentId=()=>removed??ids[index],curr=()=>bank.get(currentId());
 const inReview=id=>mode===1?pending(id):star(id);
-const pool=()=>mode===0?activeRegion().filter(q=>(!state.t||q.t===state.t)&&(state.order!==2||!rec(q.id))&&(state.order!==3||q.old||q.diff||q.edited)):qs.filter(q=>(!focused()||inFocus(q))&&inReview(q.id));
+const pool=()=>mode===0?activeRegion().filter(q=>(!state.t||q.t===state.t)&&(state.order!==2||!rec(q.id))&&(state.order!==3||q.old||q.diff||q.edited)):reviewQuestions.filter(q=>(!focused()||inFocus(q))&&inReview(q.id));
 function shuffle(arr){for(let i=arr.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}arr.sort((a,b)=>bySource(bank.get(a),bank.get(b)))}
 function start(prefer,restoreSession=false,redo=false){
  syncRoute();
@@ -684,7 +810,7 @@ function navigation(){
 function heading(){
  const special=!mode&&state.c===SPECIAL,on=focused(),c=state.c;
  let h=mode===1?'错题本':mode===2?'收藏夹':on&&!special?'重点五章':chapterName(c);
- let kicker=mode?'复习手记':c<0?({'-1':'新库在前 · 旧库补充在后','-2':'主库 · 十章','-3':'旧库独有 · 十三章','-4':'2026 秋 · 新库优先'})[c]:c<10?'新库 · 第'+cn[c]+'章':'旧库补充 · 第'+cn[c-10]+'章';
+ let kicker=mode?'复习手记':c<0?({'-1':'新库在前 · 旧库补充在后','-2':'主库 · 十章','-3':'旧库独有 · 十三章','-4':'2026 秋 · 新库优先','-6':'2026 秋 · 原卷复习'})[c]:c<10?'新库 · 第'+cn[c]+'章':'旧库补充 · 第'+cn[c-10]+'章';
  if(special)kicker='专项题集 · 新库 '+mainCount+(state.newOnly?' 题':' · 旧库补充 '+(specialQuestions.length-mainCount));
  if(on&&!mode)kicker=(special?'专项 · 重点五章':'新题库')+' · '+activeRegion().length+' 题';
  const pipe='<i class="pipe"></i>';
@@ -746,7 +872,7 @@ function choice(q,res){
 }
 function textInput(q,res,draft=state.draft[q.id]){
  let vals=res?.v||draft||[],dis=res?' disabled':'';
- return '<div class="textAnswer">'+(q.t==='填'?q.a.map((a,i)=>'<label><span>'+num(i+1)+'</span><input type="text" class="codeinput" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="第 '+(i+1)+' 空" placeholder="填写答案" value="'+esc(vals[i]||'')+'"'+dis+'></label>').join(''):'<textarea class="codeinput" autocapitalize="off" spellcheck="false" aria-label="作答区" rows="'+(q.t==='编'?10:3)+'" placeholder="'+(q.t==='读'?'写出程序运行结果':'在这里写下你的 C++ 代码，或在本地 IDE 中练习')+'"'+dis+'>'+esc(vals[0]||'')+'</textarea>')+'</div>'
+ return '<div class="textAnswer">'+(q.t==='填'||q.photo===45?q.a.map((a,i)=>'<label><span>'+num(i+1)+'</span><input type="text" class="codeinput" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="第 '+(i+1)+' 空" placeholder="填写答案" value="'+esc(vals[i]||'')+'"'+dis+'></label>').join(''):'<textarea class="codeinput" autocapitalize="off" spellcheck="false" aria-label="作答区" rows="'+(q.t==='编'?10:3)+'" placeholder="'+(q.t==='读'?'写出程序运行结果':'在这里写下你的 C++ 代码，或在本地 IDE 中练习')+'"'+dis+'>'+esc(vals[0]||'')+'</textarea>')+'</div>'
 }
 function explanation(q,res){
  const [lead,...reasons]=q.why;
@@ -779,7 +905,7 @@ function answer(q,res){
  const peek=res.peek,objective='选判'.includes(q.t);
  let result=res.exam?'参考与详解':peek?'查看答案':res.ok?'回答正确':'回答错误',tone=peek||res.exam?'':res.ok?'right':'wrong';
  let a='<div id="answer" class="feedback" role="status"><div class="row"><h3 class="'+tone+'">'+(peek||res.exam?'':svg(res.ok?'ok':'close'))+result+'</h3>'+
- (objective?'<span>'+(q.revised?'订正答案':q.c<10?'主库答案':'参考答案')+'　<b class="right">'+esc(q.a[0])+'</b></span>':'<span class="muted">'+(q.t==='编'?'参考实现':'参考答案')+'</span>')+'</div>';
+ (objective?'<span>'+(q.photo?'参考答案':q.revised?'订正答案':q.c<10?'主库答案':'参考答案')+'　<b class="right">'+esc(q.a[0])+'</b></span>':'<span class="muted">'+(q.t==='编'?'参考实现':'参考答案')+'</span>')+'</div>';
  if(q.t==='编'){
   a+=explanation(q,res)+'<div class="row impl"><span>C++17</span>'+btn('copyProgram','复制代码','action')+'</div>'+codeblock(q.a[0]);
   if(q.ansfig)a+='<details class="original"><summary>对照原题参考图（可能有误）</summary>'+picture(q.ansfig,'原题参考图')+'</details>';
@@ -920,10 +1046,15 @@ function peek(){
 function norm(s,fill){let x=s.normalize('NFKC').trim().replace(/\r/g,'');return fill?x.replace(/\s+/g,' ').replace(/\s*([,;()\[\]=+*/<>%&|!{}-])\s*/g,'$1').replace(/;$/,''):x.replace(/[ \t]+/g,' ').replace(/ *\n */g,' ')};
 function automatic(q,v){
  if('选判'.includes(q.t))return q.a[0]===v[0];
+ if(q.photo===45)return q.a.every((a,i)=>v[i]?.replace(/\s/g,'')===a);
+ if(q.photo===46)return v[0]?.replace(/\s/g,'')==='k=30';
  const fill=q.t==='填';
  return q.a.every((a,i)=>{
   if(!v[i])return false;
   const alternatives=fill||q.key==='04-266'?(a==='| 或 按位或'?['|','按位或','或']:a.split(/\s*或\s*/).filter(Boolean)):[a];
+  if(q.photo===26)alternatives.push(...(i?['return n*n*n+f(n-1)']:['1==n','n<=1']));
+  if(q.photo===27)alternatives.push('std::hex');
+  if(q.photo===28&&i===1)alternatives.push('Person::B','m.B');
   return alternatives.some(k=>norm(k,fill)===norm(v[i],fill))
  })
 }
@@ -951,11 +1082,11 @@ function target(id){
   window.scrollTo(0,0);return
  }
  bookView(false);
- mode=0;state.focusOnly=false;state.c=q.c;state.t='';state.order=0;start(id);window.scrollTo(0,0)
+ mode=0;state.focusOnly=false;state.c=q.photo?PHOTO:q.c;state.t='';state.order=0;start(id);window.scrollTo(0,0)
 }
 function searchBox(history=false){
  open(history?'历史错题':'搜索题库','<div class="searchbar"><input type="search" id="query" placeholder="输入题号、题干、代码或章节名" autocomplete="off" aria-label="搜索关键词"></div><div class="results" id="results"></div>');
- const list=history?qs.filter(q=>rec(q.id)?.w).sort((a,b)=>rec(b.id).w-rec(a.id).w):qs;
+ const list=history?reviewQuestions.filter(q=>rec(q.id)?.w).sort((a,b)=>rec(b.id).w-rec(a.id).w):qs;
  function find(){
   let term=$('query').value.trim().toLowerCase().replace(/\s/g,'');
   const matches=list.filter(q=>!term||[q.key,...q.aliases,...q.legacy,origin(q),ch[q.c],examName(q),...q.b.flat(),...q.o.flat(2)].join(' ').toLowerCase().replace(/\s/g,'').includes(term));
@@ -977,7 +1108,7 @@ function searchBox(history=false){
  $('query').oninput=find;find();$('query').focus()
 }
 function settings(){
- open('设置与备份','<h3>题目字号</h3><div class="row">'+[.9,1,1.14,1.28].map((s,i)=>btn('size:'+s,['稍小','标准','大号','特大'][i],'btn'+(state.size===s?' chosen':''))).join('')+'</div><h3>学习记录</h3><p>全书已答 '+Object.keys(state.marks).length+' / '+qs.length+' 题，已收藏 '+state.star.length+' 题，模考已交卷 '+mockPapers().length+' 次。备份包含历次模考成绩和完整作答。进度、错题和收藏只保存在当前浏览器中。换设备或从离线版迁移时，请先在原版本导出记录，再在这里恢复备份。</p><div class="row">'+btn('export','导出记录','btn')+btn('import','恢复备份','btn')+'</div><h3>练习方式</h3><p>日常练习中，选择题和判断题点击即判。模考只抽新库，交卷后统一评阅。填空、程序阅读按文本比对，等价写法可自行改判。编程练习对照参考实现自评，不执行代码。查看答案不会算作答错。答错会同时记入错题本和收藏夹。答对后会移出待复习名单，并取消这次错答产生的自动收藏。手动收藏和旧版已有收藏会保留。历史错题可随时回看。</p><p>按 A–D 或 1–4 选择，方向键切题，Enter 查看答案或进入下一题。多行作答时按 ⌘ / Ctrl + Enter 提交。</p><h3>合并与来源</h3><p>新库优先。主库来自《题库记录.json》，1,354 条合并为 1,306 道，分 10 章。旧网站仅在后面补入 763 道，共 2,069 道。相同题目沿用新库选项顺序。已订正的题目按修订答案判分，原答案在题后列出。题号旁的 ＋ 可查看合并前编号，搜索支持原编号。</p><p>兼容原网站和合并版导出的练习备份。恢复时会替换当前浏览器内的练习记录。主库的部分答案与原网站存在差异，题后有说明，也可以手动改判。提交或查看答案后可读详解，点击详解标题可收起。编程题可复制参考代码，原图保留作对照。</p><div class="row">'+btn('corrections','订正与答疑','btn')+btn('coverage','模拟卷对照','btn')+'</div><p class="note">西文优先使用 Palatino，中文使用思源宋体子集，代码使用 Menlo 等等宽字体。</p>')
+ open('设置与备份','<h3>题目字号</h3><div class="row">'+[.9,1,1.14,1.28].map((s,i)=>btn('size:'+s,['稍小','标准','大号','特大'][i],'btn'+(state.size===s?' chosen':''))).join('')+'</div><h3>学习记录</h3><p>全书已答 '+qs.filter(q=>rec(q.id)).length+' / '+qs.length+' 题，已收藏 '+state.star.length+' 题，模考已交卷 '+mockPapers().length+' 次。备份包含历次模考成绩和完整作答。进度、错题和收藏只保存在当前浏览器中。换设备或从离线版迁移时，请先在原版本导出记录，再在这里恢复备份。</p><div class="row">'+btn('export','导出记录','btn')+btn('import','恢复备份','btn')+'</div><h3>练习方式</h3><p>日常练习中，选择题和判断题点击即判。随机模考只抽新库，原卷重做按照片顺序出题。交卷后统一评阅。填空、程序阅读按文本比对，等价写法可自行改判。编程练习对照参考实现自评，不执行代码。查看答案不会算作答错。答错会同时记入错题本和收藏夹。答对后会移出待复习名单，并取消这次错答产生的自动收藏。手动收藏和旧版已有收藏会保留。历史错题可随时回看。</p><p>按 A–D 或 1–4 选择，方向键切题，Enter 查看答案或进入下一题。多行作答时按 ⌘ / Ctrl + Enter 提交。</p><h3>合并与来源</h3><p>新库优先。主库来自《题库记录.json》，1,354 条合并为 1,306 道，分 10 章。旧网站仅在后面补入 763 道，共 2,069 道。相同题目沿用新库选项顺序。已订正的题目按修订答案判分，原答案在题后列出。题号旁的 ＋ 可查看合并前编号，搜索支持原编号。</p><p>兼容原网站和合并版导出的练习备份。恢复时会替换当前浏览器内的练习记录。主库的部分答案与原网站存在差异，题后有说明，也可以手动改判。提交或查看答案后可读详解，点击详解标题可收起。编程题可复制参考代码，原图保留作对照。</p><div class="row">'+btn('corrections','订正与答疑','btn')+btn('coverage','模拟卷对照','btn')+'</div><p class="note">西文优先使用 Palatino，中文使用思源宋体子集，代码使用 Menlo 等等宽字体。</p>')
 }
 function exportData(){
  const url=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'})),a=document.createElement('a');
@@ -1105,6 +1236,7 @@ window.addEventListener('storage',e=>{
    (next.mock?.end&&JSON.stringify(before)!==JSON.stringify(next.mock));
   state.mock=next.mock;state.mockHistory=next.mockHistory;state.marks=next.marks;state.star=next.star;state.autoStars=next.autoStars;
   if(mode===MOCK&&changed){
+   if(mockRunning()&&mockKinds.includes(mockView))mockView=null;
    if(mockView===null&&newPaper)mockReview=-1;
    close();render()
   }else if(mode!==MOCK&&reviewChanged)refreshReview()

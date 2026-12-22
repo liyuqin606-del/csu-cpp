@@ -1,4 +1,4 @@
-@font-face{font-family:HanText;font-display:swap;src:url(serif.woff2?v=baa26b1d0583) format("woff2")}
+@font-face{font-family:HanText;font-display:swap;src:url(serif.woff2?v=90b560f54fe8) format("woff2")}
 :root{--paper:#faf8f2;--ink:#282720;--red:#ac3829;--sub:#6f6a60;--line:#d5cfc0;--pale:#e4dfd4;--good:#386954;--wash:#f0ede4;--serif:Palatino,"Palatino Linotype","Book Antiqua",HanText,"Source Han Serif SC","思源宋体","Noto Serif CJK SC","Songti SC",SimSun,serif;--mono:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",HanText,"Source Han Serif SC",monospace;--fs:1;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);font-family:var(--serif);font-size:16px;color:var(--ink);font-synthesis:weight style;-webkit-font-smoothing:antialiased}
@@ -614,3 +614,19 @@ body.reviewing .hero.mockCondensed .kicker{letter-spacing:1px}
  .practiceHero .filters button,.scopeBar .scopeToggle,.practiceHero .muted{font-size:12px}
  .practiceHero .filters,.scopeBar{gap:8px}
 }
+
+/* Paper editions share the book's ink, rules and typesetting. */
+.paperPicker{display:flex;gap:38px;align-items:stretch;border-bottom:1px solid var(--line)}
+.paperOption{position:relative;min-height:59px;font-size:18px;letter-spacing:.07em;color:var(--sub)}
+.paperOption:hover,.paperOption[aria-pressed=true]{color:var(--red)}
+.paperOption[aria-pressed=true]{font-weight:600}
+.paperOption[aria-pressed=true]:after{content:"";height:2px;background:currentColor;position:absolute;inset:auto 0 -1px}
+.examGrid .cell.unavailable{background:none;box-shadow:none;text-decoration:line-through;border:dashed 1px var(--line);color:var(--sub);cursor:default}
+.attemptNo small{letter-spacing:0}
+@media(max-width:680px){
+ .paperPicker{gap:0;justify-content:space-between}
+ .paperOption{min-height:49px;font-size:16px;letter-spacing:.04em}
+ .paperPicker+.mockCover{margin-top:18px}
+ .attemptNo small{display:inline;margin-left:10px}
+}
+@media(max-width:365px){.paperOption{font-size:15px}}
