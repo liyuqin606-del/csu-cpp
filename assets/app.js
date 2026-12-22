@@ -160,19 +160,30 @@ function mockOrdinal(m){
 }
 const mockRunning=()=>!!state.mock&&!state.mock.end;
 const mockTaking=()=>mode===MOCK&&mockView===null&&mockRunning();
+const mockFocus=[0,1,2,3,5]; // Chapters 1, 2, 3, 4 and 6 (zero-based).
+const mockPlan='第 1、2、3、4、6 章合计 36 题，占 75 分。其余五章合计 12 题，占 25 分。';
 function drawMock(previous=[]){
- const pool=qs.filter(q=>q.c<10);
+ const used=new Set(previous);
+ const pool=qs.filter(q=>q.c<10&&!used.has(q.id));
  function mix(arr){
   for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}
   return arr
  }
- function take(t,n,blanks=1){
-  const items=pool.filter(q=>q.t===t&&q.a.length===blanks);
-  const fresh=items.filter(q=>!previous.includes(q.id));
-  if(items.length<n)throw Error('题量不足');
-  return mix(fresh.length>=n?fresh:items).slice(0,n)
+ function take(t,focusCount,otherCount,blanks=1){
+  const items=mix(pool.filter(q=>q.t===t&&q.a.length===blanks));
+  const focus=items.filter(q=>mockFocus.includes(q.c)),other=items.filter(q=>!mockFocus.includes(q.c));
+  if(focus.length<focusCount||other.length<otherCount)throw Error('题量不足');
+  // Reserve one choice from each focus chapter, then fill the remaining slots at random.
+  if(t==='选'){
+   const first=new Set(mockFocus.map(c=>focus.find(q=>q.c===c)));
+   if(first.has(undefined))throw Error('重点章节缺少单选题');
+   return mix([...first,...focus.filter(q=>!first.has(q)).slice(0,focusCount-first.size),...other.slice(0,otherCount)])
+  }
+  return mix([...focus.slice(0,focusCount),...other.slice(0,otherCount)])
  }
- const picked=mockParts.flatMap(p=>p.t==='填'?mix([...take('填',6),...take('填',3,2)]):take(p.t,p.n));
+ // 15*1.5 + (3+3*2)*2.5 + 12 + 2*4 + 10 = 75 points across 36 questions.
+ const picked=[...take('选',15,5),...mix([...take('填',3,3),...take('填',3,0,2)]),
+  ...take('判',12,2),...take('读',2,2),...take('编',1,0)];
  return {start:Date.now(),end:0,at:0,ids:picked.map(q=>q.id),v:picked.map(q=>q.a.map(()=>'')),flag:picked.map(()=>false)}
 }
 function cleanMock(m){
@@ -391,7 +402,7 @@ function mockCover(m){
  const historyLink=btn('mockHistory',svg('history',17)+(mockView===null?'历史记录':'返回记录'),'historyLink');
  let right='';
  if(!report){
-  right='<div class="reportHead"><h2>考前须知</h2>'+historyLink+'</div><p>仅从新库随机抽取，题目不重复。90 分钟到时自动交卷，刷新或暂离仍继续计时。</p>'+
+  right='<div class="reportHead"><h2>考前须知</h2>'+historyLink+'</div><p>'+mockPlan+'</p><p>仅从新库随机抽取，题目不重复。90 分钟到时自动交卷，刷新或暂离仍继续计时。</p>'+
   '<p>交卷前可以改答案、标记和跳题。填空共 12 空，逐空计分。编程题交卷后对照代码自评。</p>'+
   btn('mockNew','开始模考'+svg('next',17),'btn red mockPrimary');
  }else{
@@ -471,7 +482,7 @@ function mockAct(a,k){
   case 'mockHistory':enterMock('history');break;
   case 'mockOpen':enterMock(k);break;
   case 'mockNew':mockNew();break;
-  case 'mockAgain':open('再考一套','<p>历次成绩和答卷都可以在「历史记录」中回看。新试卷只从新库抽题，开始后计时 90 分钟。</p><div class="row">'+btn('close','取消','btn')+btn('mockNew','开始新试卷','btn red')+'</div>');break;
+  case 'mockAgain':open('再考一套','<p>'+mockPlan+'</p><p>新卷只从新库抽题，计时 90 分钟。历次成绩和答卷可在「历史记录」中回看。</p><div class="row">'+btn('close','取消','btn')+btn('mockNew','开始新试卷','btn red')+'</div>');break;
   case 'mockGo':mockGoto(k);break;
   case 'mockSheet':open('题目导航',mockSheet(m));break;
   case 'mockChoose':mockChoose(k);break;
