@@ -582,3 +582,35 @@ body.reviewing .hero.mockCondensed .kicker{letter-spacing:1px}
  .attemptWhen{font-size:16px}
  .historyHead .btn{padding-inline:10px}
 }
+
+/* Keep practice scope visible alongside the order and question type. */
+.practiceTools,.scopeBar{display:flex;align-items:center;gap:18px}
+.practiceTools{margin-top:20px;color:var(--sub)}
+.practiceHero .filters{margin:0}
+.scopeBar:before{content:"";height:15px;border-left:1px solid var(--line)}
+.scopeBar .scopeToggle{position:relative;min-height:32px;gap:6px;white-space:nowrap;font-size:15px}
+.scopeBar .scopeToggle:hover,.reviewLeft{color:var(--red)}
+.reviewLeft{font-weight:600;font-size:16px;align-self:center}
+@media(max-width:1000px){
+ .practiceTools,.practiceHero .filters,.scopeBar{gap:12px}
+ .practiceHero .filters button,.scopeBar .scopeToggle{font-size:14px}
+}
+@media(max-width:900px){
+ .practiceTools{flex-direction:column;align-items:flex-start;gap:3px;margin-top:9px}
+ .scopeBar:before{display:none}
+ .practiceHero .filters{min-height:28px}
+}
+@media(max-width:680px){
+ .practiceTools{margin-top:6px;gap:0}
+ .practiceHero .filters button,.scopeBar .scopeToggle,.practiceHero .muted{font-size:13px}
+ .practiceHero .filters{gap:10px}
+ .frontispiece:has(.practiceHero) .quantum-rose{width:min(27vw,135px);top:34%}
+}
+@media(max-width:430px){
+ .frontispiece:has(.practiceHero) .quantum-rose{width:24vw;top:30%}
+ .reviewLeft{font-size:14px}
+}
+@media(max-width:370px){
+ .practiceHero .filters button,.scopeBar .scopeToggle,.practiceHero .muted{font-size:12px}
+ .practiceHero .filters,.scopeBar{gap:8px}
+}
