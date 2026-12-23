@@ -630,3 +630,11 @@ body.reviewing .hero.mockCondensed .kicker{letter-spacing:1px}
  .attemptNo small{display:inline;margin-left:10px}
 }
 @media(max-width:365px){.paperOption{font-size:15px}}
+
+
+.practiceHero .speedLink{position:relative;z-index:3;display:inline-flex;align-items:center;min-height:28px;color:var(--red);font-size:15px;font-weight:600;text-decoration:none;white-space:nowrap}
+.practiceHero .speedLink:hover,.practiceHero .speedLink:focus-visible{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:1000px){.practiceHero .speedLink{font-size:14px}}
+@media(max-width:680px){.practiceHero .speedLink{font-size:13px}}
+@media(max-width:520px){.practiceHero .speedLink span{display:none}}
+@media(max-width:370px){.practiceHero .speedLink{font-size:12px}}

@@ -820,7 +820,7 @@ function heading(){
  const tools=mode?'<span class="muted">'+(mode===1?'待复习 ':'已收藏 ')+ids.length+' 题</span>'+pipe+
   btn('shuffle',svg('shuffle',17)+'乱序重练')+(mode===1?pipe+btn('history','历史错题'):''):
   btn('order',svg(state.order===1?'shuffle':'list',17)+orders[state.order]+svg('down',14))+pipe+
-  btn('type',(types[state.t]||'全部题型')+svg('down',14))+pipe+btn('coverage','原卷对照','examLink');
+  btn('type',(types[state.t]||'全部题型')+svg('down',14))+pipe+btn('coverage','原卷对照','examLink')+pipe+'<a class="speedLink" href="speed/" aria-label="程序题速背" title="新题库 60 道程序阅读与填空"><span>程序题</span>速背</a>';
  $('hero').className='hero practiceHero'+(h.length>=6?' long':'')+(special?' special':'');
  $('hero').innerHTML='<div class="kicker">'+kicker+'</div><h1>'+(mode?h:btn('chapter',h+svg('down',21),'','title="切换章节" aria-label="'+h+'，切换章节"'))+
   '</h1><div class="practiceTools"><div class="filters">'+tools+'</div><div class="scopeBar">'+toggles+'</div></div>';

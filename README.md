@@ -1,9 +1,10 @@
 # 中南大学 C++ 习题集
 
-[打开练习页面](https://liyuqin606-del.github.io/csu-cpp/) · [常规模考](https://liyuqin606-del.github.io/csu-cpp/#mock/standard) · [五章强化](https://liyuqin606-del.github.io/csu-cpp/#mock/focus) · [原卷重做](https://liyuqin606-del.github.io/csu-cpp/#mock/original) · [模考历史记录](https://liyuqin606-del.github.io/csu-cpp/#mock/history) · [判断、填空、程序阅读专项题集](https://liyuqin606-del.github.io/csu-cpp/#special) · [只刷新库 741 题](https://liyuqin606-del.github.io/csu-cpp/#special-new) · [重点五章](https://liyuqin606-del.github.io/csu-cpp/#focus) · [五章专项](https://liyuqin606-del.github.io/csu-cpp/#special-focus)
+[打开练习页面](https://liyuqin606-del.github.io/csu-cpp/) · [程序题速背](https://liyuqin606-del.github.io/csu-cpp/speed/) · [三页速背 PDF](https://liyuqin606-del.github.io/csu-cpp/speed/answers.pdf) · [常规模考](https://liyuqin606-del.github.io/csu-cpp/#mock/standard) · [五章强化](https://liyuqin606-del.github.io/csu-cpp/#mock/focus) · [原卷重做](https://liyuqin606-del.github.io/csu-cpp/#mock/original) · [模考历史记录](https://liyuqin606-del.github.io/csu-cpp/#mock/history) · [判断、填空、程序阅读专项题集](https://liyuqin606-del.github.io/csu-cpp/#special) · [只刷新库 741 题](https://liyuqin606-del.github.io/csu-cpp/#special-new) · [重点五章](https://liyuqin606-del.github.io/csu-cpp/#focus) · [五章专项](https://liyuqin606-del.github.io/csu-cpp/#special-focus)
 
 个人整理的课程复习工具，共 2,069 题。主库 1,306 题，旧库补充 763 题。题号旁的「＋」可以查看合并前的编号。通过「原卷对照」可按原卷题号查看题目对照。
 
+- 「程序题速背」精选新库 30 道程序阅读与 30 道双空题，支持先背 20 题、遮答、随机抽背和再背清单。「我的错题」只显示本浏览器错题本中与这 60 题重合的题目。「再背」独立保存在本机。
 - 「常规模考」和「五章强化」均只抽新库，限时 90 分钟，共 48 题、100 分。前 47 题中，第 1、2、3、4、6 章共 35 题，占 67.5 / 90 分（75%）。第 48 题为单独计分的 10 分编程题，从 23 道无需使用指针的基础算法题中抽取，交卷后自评。
 - 「常规模考」的 4 道程序阅读来自重点五章和其余章节各 2 道。「五章强化」的程序阅读全部来自重点五章，其余章节只出 3 道概念单选、6 道文字填空和 3 道判断。两种模式均有 20 道单选、9 道填空（12 空）、14 道判断、4 道程序阅读、1 道编程。
 - 「原卷重做」按 2026 秋模拟卷照片逐题还原，保留原题号和选项顺序。第 30 题缺图，跳过且不计分，共 47 题、99 分。参考答案根据题面推导，交卷后可复核。原卷错题与普通题库分开编号。历史记录显示各卷原始得分，混合满分时用得分率汇总。
